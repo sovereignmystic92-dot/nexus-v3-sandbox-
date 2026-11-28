@@ -1,0 +1,16 @@
+{
+  "rule": 16,
+  "worker": "Automation_f4d6af2d3ac881919445940447952c79",
+  "invocation": "Owner-invoked inline run in Codex via automations_run_now",
+  "authorization": "Notion readiness queue 4258c067daa481348fa6eb0ef4957529, Owner processing authorization and next live acceptance — Fwl-tTfthJg",
+  "page_id": "4268c067-daa4-8198-9c42-c6cf616a2080",
+  "video_id": "Fwl-tTfthJg",
+  "revision": "2026-11-28T20:01:13.497Z",
+  "source_sha256": "61ec9a93a92cd7eb04f20bef701ef4917a60e7e30faa86965952f32af598226a",
+  "analysis_sha256": "d0c4ee355d9548aa688b658d4f79684af0149836c8058791cbbab7713fcaf3c8",
+  "name": "Nexus Output — Maritime Governance and Contested Access — Fwl-tTfthJg",
+  "account": "01a0b33e-deda-d7a5-dcf5-faeae65b486f",
+  "parent": "Nexus Runtime — Cortex Output Promotion",
+  "parent_id": "module_01m3aqax434y0j3dwyhs66mac7",
+  "dependencies": []
+}
