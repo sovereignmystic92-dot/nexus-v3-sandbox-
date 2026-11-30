@@ -149,6 +149,17 @@ jobs:
                   matches=[name for name,fid,fact,claim in receipts if fact in v or name+".txt" in v]
                   if len(matches)==1 and matches[0] not in semantic:
                       semantic.append(matches[0])
+              if len(semantic)!=5:
+                  # Inspect structure without logging private content.
+                  def shape(x,depth=0):
+                      if depth>5: return type(x).__name__
+                      if isinstance(x,dict): return {k:shape(v,depth+1) for k,v in x.items()}
+                      if isinstance(x,list): return {"length":len(x),"items":[shape(v,depth+1) for v in x[:2]]}
+                      if isinstance(x,str):
+                          try: return {"encoded":shape(json.loads(x),depth+1)}
+                          except ValueError: return {"length":len(x),"lines":len(x.splitlines()),"matched_ids":[name for name,fid,fact,claim in receipts if fact in x or name+".txt" in x]}
+                      return type(x).__name__
+                  print("Redacted Gleann response structure:",json.dumps(shape(result)))
               assert len(semantic)==5, "Could not resolve five ordered Gleann hits"
               print("Gleann ordered identities:",semantic)
               # Equal-weight reciprocal rank fusion, deterministic tie break.
