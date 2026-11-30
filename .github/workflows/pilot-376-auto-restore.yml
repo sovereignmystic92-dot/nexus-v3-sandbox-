@@ -16,9 +16,11 @@ jobs:
           PYTHONPATH=tools python3 - <<'PY'
           import json,os
           from pilot_376_memory_head import select_head
-          h=select_head(json.load(open('docs/pilot-376-verified-heads.json')))
+          rows=json.load(open('docs/pilot-376-verified-heads.json'))
+          h=select_head(rows)
+          parent=next(x for x in rows if x['digest']==h['parent'])
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write('block='+h['block']+'\n'+'digest='+h['digest']+'\n')
+              f.write('block='+h['block']+'\n'+'digest='+h['digest']+'\n'+'parent_block='+parent['block']+'\n'+'parent_digest='+parent['digest']+'\n')
           PY
       - uses: actions/setup-go@v5
         with:
@@ -33,6 +35,8 @@ jobs:
           TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
           BLOCK: ${{ steps.head.outputs.block }}
           DIGEST: ${{ steps.head.outputs.digest }}
+          PARENT_BLOCK: ${{ steps.head.outputs.parent_block }}
+          PARENT_DIGEST: ${{ steps.head.outputs.parent_digest }}
         run: |
           python3 - <<'PY'
           import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
@@ -70,13 +74,13 @@ jobs:
                       item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
                       assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
                       print(name,"native recovery verified")
-              assert len(receipts)==4
+              assert receipts and len({x[1] for x in receipts})==len(receipts) and len({x[0] for x in receipts})==len(receipts)
               lineage=json.loads((pathlib.Path(cwd)/"lineage.json").read_text())
-              assert lineage["predecessor_sha256"]=="08955b8b7539d8179691028fddcc4ddb50a1c7faa03b50e5cf5218096ca3d504"
-              assert lineage["predecessor_block"]=="4288c067-daa4-817d-bafe-f469cd7ae373"
+              assert lineage["predecessor_sha256"]==os.environ["PARENT_DIGEST"]
+              assert lineage["predecessor_block"]==os.environ["PARENT_BLOCK"]
               verify()
               revision=json.loads((pathlib.Path(cwd)/"revision.json").read_text())
-              found=call("memory_search",query=receipts[-1][2],explain=True,top_k=8)
+              found=call("memory_search",query=next(x[2] for x in receipts if x[1]==revision["new_id"]),explain=True,top_k=8)
               item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==revision["new_id"])
               assert revision["old_id"] in (item["provenance"].get("supersedes") or []) or any(x["fact_id"]==revision["old_id"] for x in (item["provenance"].get("replaces") or []))
               assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
