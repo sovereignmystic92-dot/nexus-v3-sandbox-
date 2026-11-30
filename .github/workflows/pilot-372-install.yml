@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/pilot-372-install.yml'
       - 'scripts/pilot_372_checkpoint.py'
+      - 'scripts/pilot_372_retrieval.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -49,3 +50,16 @@ jobs:
         run: |
           set -euo pipefail
           timeout 120s python3 scripts/pilot_372_checkpoint.py "$RUNNER_TEMP/pilot-bin/graymatter"
+      - name: Check retrieval harness syntax
+        run: bash -n scripts/pilot_372_retrieval.sh
+      - name: Run local retrieval smoke test when model is available
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! curl --fail --silent --max-time 5 http://127.0.0.1:11434/api/tags > /dev/null; then
+            echo "::warning::Retrieval NOT RUN: local Ollama runtime not provisioned"
+            echo "Retrieval: NOT RUN (local Ollama unavailable)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          timeout 180s bash scripts/pilot_372_retrieval.sh "$RUNNER_TEMP/pilot-bin/gleann"
+          echo "Synthetic retrieval: PASS" >> "$GITHUB_STEP_SUMMARY"
