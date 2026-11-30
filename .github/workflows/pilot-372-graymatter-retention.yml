@@ -26,7 +26,11 @@ jobs:
           import json, subprocess, tempfile, os
           binary = os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
           with tempfile.TemporaryDirectory() as cwd:
-              subprocess.run([binary,"init","--store-only","--kg","--quiet"],cwd=cwd,check=True)
+              subprocess.run([binary,"init","--store-only","--quiet"],cwd=cwd,check=True)
+              from pathlib import Path
+              store=Path(cwd)/".graymatter"
+              if not store.is_dir(): raise RuntimeError("Expected isolated store missing")
+              (store/"kg.auto").touch()
               def rpc(method, params):
                   with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
                       try:
