@@ -87,13 +87,20 @@ jobs:
           printf '%s' '{"embedding_provider":"ollama","embedding_model":"bge-m3","ollama_host":"http://127.0.0.1:11434","llm_provider":"ollama","rerank_enabled":false,"expand":false}' > "$HOME/.gleann/config.json"
           unset OLLAMA_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY
           binary="$RUNNER_TEMP/pilot-bin/gleann"
-          "$binary" index build oceans --docs "$root/docs" > "$root/build.log" 2>&1
-          "$binary" search oceans 'international maritime law tribunal enforcement' --top-k 3 > "$root/legal.log" 2>&1
-          grep -qi 'oceans-Fwl-tTfthJg' "$root/legal.log"
-          grep -Eqi 'tribunal|convention' "$root/legal.log"
-          "$binary" search oceans 'shipping costs supply chains critical minerals' --top-k 3 > "$root/economic.log" 2>&1
-          grep -qi 'oceans-Fwl-tTfthJg' "$root/economic.log"
-          grep -Eqi 'shipping|supply chains|minerals' "$root/economic.log"
+          "$binary" index build oceans --docs "$root/docs" > "$root/build.log" 2>&1 || { echo "Failed: index build"; exit 1; }
+          echo "Passed: index build"
+          "$binary" search oceans 'international maritime law tribunal enforcement' --top-k 3 > "$root/legal.log" 2>&1 || { echo "Failed: legal search"; exit 1; }
+          echo "Passed: legal search"
+          grep -qi 'oceans-Fwl-tTfthJg' "$root/legal.log" || { echo "Failed: legal source attribution"; exit 1; }
+          echo "Passed: legal source attribution"
+          grep -Eqi 'tribunal|convention' "$root/legal.log" || { echo "Failed: legal relevance"; exit 1; }
+          echo "Passed: legal relevance"
+          "$binary" search oceans 'shipping costs supply chains critical minerals' --top-k 3 > "$root/economic.log" 2>&1 || { echo "Failed: economic search"; exit 1; }
+          echo "Passed: economic search"
+          grep -qi 'oceans-Fwl-tTfthJg' "$root/economic.log" || { echo "Failed: economic source attribution"; exit 1; }
+          echo "Passed: economic source attribution"
+          grep -Eqi 'shipping|supply chains|minerals' "$root/economic.log" || { echo "Failed: economic relevance"; exit 1; }
+          echo "Passed: economic relevance"
           echo "Verified real-source retrieval in separate CLI processes; cross-run persistence not tested" >> "$GITHUB_STEP_SUMMARY"
       - name: Remove private source and index
         if: always()
