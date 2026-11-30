@@ -145,9 +145,44 @@ jobs:
                   ("large-scale mining could damage ecosystems","CaspianReport identifies ecological uncertainty as a constraint on deep-seabed extraction."),
                   ("a succession of smaller exceptions","CaspianReport argues that repeated exceptions may gradually undermine maritime governance.")]
               root=Path(os.environ["RUNNER_TEMP"])/"oceans-private"
-              retrieved=" ".join((root/"legal.log").read_text().split())+" "+" ".join((root/"economic.log").read_text().split())
-              records=[(a,c) for a,c in records if " ".join(a.split()).casefold() in retrieved.casefold()]
-              if not records: raise RuntimeError("No exact source anchor returned by Gleann")
+              import re
+              env=dict(os.environ,HOME=str(root/"home"),GLEANN_REMOTE_ADDR="off")
+              gleann=str(Path(os.environ["RUNNER_TEMP"])/"pilot-bin/gleann")
+              def search(query):
+                  with subprocess.Popen([gleann,"mcp","--tools","full"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          def request(msg):
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: return
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("Gleann MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]:
+                                      if "error" in obj or obj.get("result",{}).get("isError"): raise RuntimeError("Gleann MCP request failed")
+                                      return obj["result"]
+                          request({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}})
+                          request({"jsonrpc":"2.0","method":"notifications/initialized"})
+                          return request({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gleann_search","arguments":{"index":"oceans","query":query,"top_k":10}}})
+                      finally: p.terminate()
+              def strings(obj):
+                  if isinstance(obj,str):
+                      yield obj
+                      try: decoded=json.loads(obj)
+                      except ValueError: return
+                      if isinstance(decoded,(dict,list)): yield from strings(decoded)
+                  elif isinstance(obj,dict):
+                      for v in obj.values(): yield from strings(v)
+                  elif isinstance(obj,list):
+                      for v in obj: yield from strings(v)
+              norm=lambda x: " ".join(x.split()).casefold()
+              matched=[]
+              for anchor,claim in records:
+                  result=search(claim)
+                  if norm(anchor) in norm(raw) and any(norm(anchor) in norm(v) for v in strings(result)):
+                      matched.append((anchor,claim))
+              records=matched
+              if not records: raise RuntimeError("No exact source anchor returned by Gleann MCP")
               for anchor,claim in records:
                   if anchor not in raw: raise RuntimeError("Source anchor missing")
                   fact=source+" | evidence: "+anchor+" | "+claim
