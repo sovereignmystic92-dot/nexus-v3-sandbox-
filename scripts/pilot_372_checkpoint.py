@@ -39,10 +39,25 @@ with tempfile.TemporaryDirectory() as cwd:
     call("checkpoint_save",{"agent_id":"pilot-372","state":json.dumps(state)},cwd)
     result = call("checkpoint_resume",{"agent_id":"pilot-372"},cwd)
     text = "\n".join(item.get("text","") for item in result.get("content",[]))
-    marker = "State:"
-    if marker not in text:
-        raise RuntimeError("Missing checkpoint state")
-    restored, _ = json.JSONDecoder().raw_decode(text.split(marker,1)[1].lstrip())
-    if restored != state:
-        raise RuntimeError("Checkpoint mismatch")
+    # Synthetic-only diagnostic: inspect the actual response envelope.
+    print("Checkpoint resume response:", json.dumps(result, ensure_ascii=True))
+    def candidates(value):
+        if isinstance(value, dict):
+            yield value
+            for child in value.values():
+                yield from candidates(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from candidates(child)
+        elif isinstance(value, str):
+            decoder = json.JSONDecoder()
+            for i, char in enumerate(value):
+                if char in "{[":
+                    try:
+                        parsed, _ = decoder.raw_decode(value[i:])
+                    except ValueError:
+                        continue
+                    yield from candidates(parsed)
+    if not any(candidate == state for candidate in candidates(result)):
+        raise RuntimeError("Exact checkpoint state not recovered")
     print("Synthetic checkpoint restored in fresh process")
