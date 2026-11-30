@@ -47,22 +47,12 @@ jobs:
               listing=rpc("tools/list",{})
               print(json.dumps(listing))
               tools={t["name"]:t for t in listing["tools"]}
-              for name in ("remember","recall"):
-                  if name not in tools: raise RuntimeError("Memory tool name requires adaptation")
+              for name in ("memory_add","memory_search"):
+                  if name not in tools: raise RuntimeError("Expected native memory tool missing")
               fact="Nexus synthetic pilot marker: coastal wetland restoration reduces storm surge exposure."
-              def args(name, query=False):
-                  schema=tools[name]["inputSchema"]
-                  values={"agent_id":"pilot-372-memory","text":fact,"content":fact,"fact":fact,"query":"coastal wetland restoration","memory":fact}
-                  props=schema.get("properties",{})
-                  out={k:values[k] for k in props if k in values and (k in schema.get("required",[]) or k in ("agent_id","query"))}
-                  if not query:
-                      for k in ("text","content","fact","memory"):
-                          if k in props: out[k]=fact; break
-                  if any(k not in out for k in schema.get("required",[])): raise RuntimeError("Unmapped required fields")
-                  return out
-              saved=rpc("tools/call",{"name":"remember","arguments":args("remember")})
+              saved=rpc("tools/call",{"name":"memory_add","arguments":{"agent_id":"pilot-372-memory","text":fact,"subject":"synthetic coastal resilience","source":"synthetic-pilot-372","quote":fact}})
               print("Synthetic save:",json.dumps(saved))
-              recalled=rpc("tools/call",{"name":"recall","arguments":args("recall",True)})
+              recalled=rpc("tools/call",{"name":"memory_search","arguments":{"agent_id":"pilot-372-memory","query":"coastal wetland restoration","top_k":8}})
               print("Synthetic recall:",json.dumps(recalled))
               if fact not in json.dumps(recalled): raise RuntimeError("Exact synthetic fact not recalled")
               print("Native memory roundtrip PASS")
