@@ -1,0 +1,84 @@
+name: Pilot 376 automatic native restore
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pilot-376-auto-restore.yml']
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select verified head
+        id: head
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          import json,os
+          from pilot_376_memory_head import select_head
+          h=select_head(json.load(open('docs/pilot-376-verified-heads.json')))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('block='+h['block']+'\n'+'digest='+h['digest']+'\n')
+          PY
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Recover native store and verify cumulative memory
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+          BLOCK: ${{ steps.head.outputs.block }}
+          DIGEST: ${{ steps.head.outputs.digest }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert len(receipts)==4
+              lineage=json.loads((pathlib.Path(cwd)/"lineage.json").read_text())
+              assert lineage["predecessor_sha256"]=="08955b8b7539d8179691028fddcc4ddb50a1c7faa03b50e5cf5218096ca3d504"
+              assert lineage["predecessor_block"]=="4288c067-daa4-817d-bafe-f469cd7ae373"
+              verify()
+              revision=json.loads((pathlib.Path(cwd)/"revision.json").read_text())
+              found=call("memory_search",query=receipts[-1][2],explain=True,top_k=8)
+              item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==revision["new_id"])
+              assert revision["old_id"] in (item["provenance"].get("supersedes") or []) or any(x["fact_id"]==revision["old_id"] for x in (item["provenance"].get("replaces") or []))
+              assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
+              print("Revision lineage and unaffected records independently verified")
+          PY
