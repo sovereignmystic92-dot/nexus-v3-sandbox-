@@ -88,6 +88,7 @@ jobs:
               assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
               print("Revision lineage and unaffected records independently verified")
               env={**os.environ,"GRAYMATTER_KG":"1"}
+              # Use the existing store owner rather than competing for its lock.
               def cli(*args):
                   result=subprocess.run([binary,*args,"--dir",str(pathlib.Path(cwd)/".graymatter")],cwd=cwd,env=env,capture_output=True,text=True,timeout=90)
                   if result.returncode:
@@ -95,9 +96,9 @@ jobs:
                       categories=[x for x in ("lock","timeout","not found","not available","permission","daemon","unknown flag","no graph","read-only","database","not initialized") if x in err]
                       raise RuntimeError(f"Graph command {args[0:2]} failed: exit={result.returncode}, diagnostic categories={categories}, stderr bytes={len(result.stderr)}")
                   return result.stdout
-              before=json.loads(cli("kg","inspect","--json","--no-daemon"))
-              cli("consolidate","pilot-372-retention","--no-daemon")
-              after=json.loads(cli("kg","inspect","--json","--no-daemon"))
+              before=json.loads(cli("kg","inspect","--json"))
+              cli("consolidate","pilot-372-retention")
+              after=json.loads(cli("kg","inspect","--json"))
               def shape(x):
                   if isinstance(x,dict): return {k:shape(v) for k,v in x.items()}
                   if isinstance(x,list): return {"count":len(x),"item_fields":list(x[0]) if x and isinstance(x[0],dict) else []}
