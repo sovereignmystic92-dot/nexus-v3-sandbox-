@@ -1,0 +1,42 @@
+name: Pilot 372 installation smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pilot-372-install.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pilot-372-install-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GOBIN="$RUNNER_TEMP/pilot-bin"
+          mkdir -p "$GOBIN"
+          go install github.com/tevfik/gleann/cmd/gleann@f50d0e77072c730d0cf2b41714a0f4d001bf9b26
+          go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+          go version -m "$GOBIN/gleann"
+          go version -m "$GOBIN/graymatter"
+          "$GOBIN/gleann" --help
+          "$GOBIN/graymatter" --help
+      - name: Initialize isolated checkpoint store
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          "$RUNNER_TEMP/pilot-bin/graymatter" init --store-only --quiet
+          test -f .graymatter/MEMORY.md
+          "$RUNNER_TEMP/pilot-bin/graymatter" init --store-only --quiet
+          test -f .graymatter/MEMORY.md
