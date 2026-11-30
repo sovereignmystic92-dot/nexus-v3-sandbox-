@@ -1,0 +1,219 @@
+name: Pilot 372 two-source retrieval and memory
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pilot-372-two-source.yml'
+permissions:
+  contents: read
+jobs:
+  oceans:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/372-retrieval-checkpoint'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Fetch and verify canonical raw transcript
+        env:
+          NOTION_READ_TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib, urllib.request, urllib.parse, pathlib
+          token = os.environ.get("NOTION_READ_TOKEN")
+          if not token:
+              raise SystemExit("Credential unavailable")
+          page = "4268c067-daa4-8198-9c42-c6cf616a2080"
+          blocks = []
+          cursor = None
+          for _ in range(20):
+              params = {"page_size":100}
+              if cursor: params["start_cursor"] = cursor
+              req = urllib.request.Request("https://api.notion.com/v1/blocks/"+page+"/children?"+urllib.parse.urlencode(params), headers={"Authorization":"Bearer "+token,"Notion-Version":"2022-06-28"})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      data = json.load(response)
+              except Exception:
+                  raise SystemExit("Notion fetch failed") from None
+              blocks.extend(data["results"])
+              if not data["has_more"]: break
+              cursor = data["next_cursor"]
+          else: raise SystemExit("Pagination limit")
+          parts = []
+          expected = 1
+          pending = False
+          for b in blocks:
+              kind = b["type"]
+              if kind.startswith("heading_"):
+                  title = "".join(t["plain_text"] for t in b[kind]["rich_text"])
+                  pending = title.strip() == f"Raw transcript {expected} of 2"
+              elif pending and kind == "code":
+                  parts.append("".join(t["plain_text"] for t in b[kind]["rich_text"]))
+                  expected += 1
+                  pending = False
+          if len(parts) != 2: raise SystemExit("Raw block layout mismatch")
+          raw = "".join(parts).encode("utf-8")
+          if hashlib.sha256(raw).hexdigest() != "61ec9a93a92cd7eb04f20bef701ef4917a60e7e30faa86965952f32af598226a":
+              raise SystemExit("Raw SHA-256 mismatch")
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])/"oceans-private"
+          root.mkdir(mode=0o700)
+          (root/"docs").mkdir()
+          (root/"docs"/"oceans-Fwl-tTfthJg.txt").write_bytes(raw)
+          print("Canonical raw SHA-256 verified")
+          page="4088c067-daa4-813b-b1f0-e1f1993120fb"
+          req=urllib.request.Request("https://api.notion.com/v1/blocks/"+page+"/children?page_size=100",headers={"Authorization":"Bearer "+token,"Notion-Version":"2022-06-28"})
+          with urllib.request.urlopen(req,timeout=30) as response: data=json.load(response)
+          assert not data["has_more"]
+          candidates=[ "".join(t["plain_text"] for t in b["code"]["rich_text"]) for b in data["results"] if b["type"]=="code"]
+          raw2=next(t for t in candidates if t.startswith("In the Caribbean nation of Haiti"))
+          assert len(raw2.encode("utf-16-le"))//2==20152 and raw2.rstrip().endswith("Thank you for watching.")
+          (root/"docs"/"haiti.txt").write_text(raw2,encoding="utf-8")
+          print("Haiti archive manifest verified; original fidelity not established")
+          PY
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned Gleann and provision embeddings
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/tevfik/gleann/cmd/gleann@f50d0e77072c730d0cf2b41714a0f4d001bf9b26
+          curl -fsSL https://ollama.com/install.sh -o "$RUNNER_TEMP/ollama-install.sh"
+          sh "$RUNNER_TEMP/ollama-install.sh"
+          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+            OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          OLLAMA_HOST=127.0.0.1:11434 timeout 600s ollama pull bge-m3
+      - name: Index and test source-bound retrieval in fresh CLI processes
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/oceans-private"
+          export HOME="$root/home"
+          mkdir -p "$HOME/.gleann"
+          printf '%s' '{"embedding_provider":"ollama","embedding_model":"bge-m3","ollama_host":"http://127.0.0.1:11434","llm_provider":"ollama","rerank_enabled":false,"expand":false}' > "$HOME/.gleann/config.json"
+          unset OLLAMA_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY
+          binary="$RUNNER_TEMP/pilot-bin/gleann"
+          "$binary" index build oceans --docs "$root/docs" > "$root/build.log" 2>&1 || { echo "Failed: index build"; exit 1; }
+          echo "Passed: index build"
+          "$binary" search oceans 'international maritime law tribunal enforcement' --top-k 3 > "$root/legal.log" 2>&1 || { echo "Failed: legal search"; exit 1; }
+          echo "Passed: legal search"
+          grep -Eqi 'tribunal|convention' "$root/legal.log" || { echo "Failed: legal relevance"; exit 1; }
+          echo "Passed: legal relevance"
+          "$binary" search oceans 'shipping costs supply chains critical minerals' --top-k 3 > "$root/economic.log" 2>&1 || { echo "Failed: economic search"; exit 1; }
+          echo "Passed: economic search"
+          grep -Eqi 'shipping|supply chains|minerals' "$root/economic.log" || { echo "Failed: economic relevance"; exit 1; }
+          echo "Passed: economic relevance"
+          echo "Single-source retrieval smoke test; passage verification follows" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Retain only claims with retrieved verbatim evidence
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, tempfile, os
+          binary = os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+          with tempfile.TemporaryDirectory() as cwd:
+              subprocess.run([binary,"init","--store-only","--quiet"],cwd=cwd,check=True)
+              from pathlib import Path
+              store=Path(cwd)/".graymatter"
+              if not store.is_dir(): raise RuntimeError("Expected isolated store missing")
+              def rpc(method, params):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [
+                              {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}},
+                              {"jsonrpc":"2.0","method":"notifications/initialized"},
+                              {"jsonrpc":"2.0","id":2,"method":method,"params":params}]:
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  response=json.loads(line)
+                                  if response.get("id")==msg["id"]: break
+                              if "error" in response or response.get("result",{}).get("isError"): raise RuntimeError("MCP operation failed: "+json.dumps(response))
+                          return response["result"]
+                      finally: p.terminate()
+              listing=rpc("tools/list",{})
+              print(json.dumps(listing))
+              tools={t["name"]:t for t in listing["tools"]}
+              agent="pilot-372-retention"
+              def call(name, **kwargs):
+                  result=rpc("tools/call",{"name":name,"arguments":{"agent_id":agent,**kwargs}})
+                  print(name,json.dumps(result))
+                  return result.get("structuredContent",{})
+              source="Notion 4268c067-daa4-8198-9c42-c6cf616a2080 SHA256 61ec9a93a92cd7eb04f20bef701ef4917a60e7e30faa86965952f32af598226a"
+              raw=(Path(os.environ["RUNNER_TEMP"])/"oceans-private/docs/oceans-Fwl-tTfthJg.txt").read_text()
+              records=[
+                  ("International tribunals can determine legal rights","CaspianReport argues that maritime legal rights and practical enforcement can diverge."),
+                  ("Supply chains would become less reliable","CaspianReport forecasts that maritime restrictions could raise trade costs and reduce supply-chain reliability."),
+                  ("large-scale mining could damage ecosystems","CaspianReport identifies ecological uncertainty as a constraint on deep-seabed extraction."),
+                  ("a succession of smaller exceptions","CaspianReport argues that repeated exceptions may gradually undermine maritime governance.")]
+              root=Path(os.environ["RUNNER_TEMP"])/"oceans-private"
+              import re
+              env=dict(os.environ,HOME=str(root/"home"),GLEANN_REMOTE_ADDR="off")
+              gleann=str(Path(os.environ["RUNNER_TEMP"])/"pilot-bin/gleann")
+              def search(query):
+                  with subprocess.Popen([gleann,"mcp","--tools","full"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          def request(msg):
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: return
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("Gleann MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]:
+                                      if "error" in obj or obj.get("result",{}).get("isError"): raise RuntimeError("Gleann MCP request failed")
+                                      return obj["result"]
+                          request({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}})
+                          request({"jsonrpc":"2.0","method":"notifications/initialized"})
+                          return request({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gleann_search","arguments":{"index":"oceans","query":query,"top_k":10}}})
+                      finally: p.terminate()
+              def strings(obj):
+                  if isinstance(obj,str):
+                      yield obj
+                      try: decoded=json.loads(obj)
+                      except ValueError: return
+                      if isinstance(decoded,(dict,list)): yield from strings(decoded)
+                  elif isinstance(obj,dict):
+                      for v in obj.values(): yield from strings(v)
+                  elif isinstance(obj,list):
+                      for v in obj: yield from strings(v)
+              norm=lambda x: " ".join(x.split()).casefold()
+              matched=[]
+              for anchor,claim in records:
+                  result=search(claim)
+                  if norm(anchor) in norm(raw) and any(norm(anchor) in norm(v) for v in strings(result)):
+                      matched.append((anchor,claim))
+              haiti=(root/"docs"/"haiti.txt").read_text()
+              anchor2="that too has failed to live up to expectations"
+              claim2="WarFronts describes a gap between an international security mission and its practical effectiveness in Haiti."
+              assert norm(anchor2) in norm(haiti) and any(norm(anchor2) in norm(v) for v in strings(search(claim2)))
+              records=matched
+              if not records: raise RuntimeError("No exact source anchor returned by Gleann MCP")
+              records=[(source,raw,a,c) for a,c in records]+[("Notion 4088c067-daa4-813b-b1f0-e1f1993120fb SHA256 "+__import__("hashlib").sha256(haiti.encode()).hexdigest(),haiti,anchor2,claim2)]
+              receipts=[]
+              for source,raw,anchor,claim in records:
+                  if anchor not in raw: raise RuntimeError("Source anchor missing")
+                  fact=source+" | evidence: "+anchor+" | "+claim
+                  result=rpc("tools/call",{"name":"memory_add","arguments":{"agent_id":agent,"text":fact,"confidence":"unverified"}})["structuredContent"]
+                  fid=result["fact_id"]
+                  rpc("tools/call",{"name":"memory_reflect","arguments":{"agent_id":agent,"action":"pin","target":fact}})
+                  found=rpc("tools/call",{"name":"memory_search","arguments":{"agent_id":agent,"query":claim,"explain":True,"top_k":8}})["structuredContent"]
+                  receipt=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                  assert receipt["text"]==fact and receipt["provenance"]["pinned"] is True
+                  assert receipt["provenance"]["confidence"]=="unverified"
+                      receipts.append((fid,fact,claim))
+              for fid,fact,claim in receipts:
+                  found=rpc("tools/call",{"name":"memory_search","arguments":{"agent_id":agent,"query":claim,"explain":True,"top_k":8}})["structuredContent"]
+                  assert any(x["provenance"]["fact_id"]==fid and x["text"]==fact for x in found["explained"])
+              print("Two-source retention verified after process restart; temporary store only")
+          PY
+      - name: Remove private source and index
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/oceans-private"
