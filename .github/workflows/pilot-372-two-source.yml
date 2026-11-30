@@ -208,7 +208,7 @@ jobs:
                   receipt=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
                   assert receipt["text"]==fact and receipt["provenance"]["pinned"] is True
                   assert receipt["provenance"]["confidence"]=="unverified"
-                      receipts.append((fid,fact,claim))
+                  receipts.append((fid,fact,claim))
               for fid,fact,claim in receipts:
                   found=rpc("tools/call",{"name":"memory_search","arguments":{"agent_id":agent,"query":claim,"explain":True,"top_k":8}})["structuredContent"]
                   assert any(x["provenance"]["fact_id"]==fid and x["text"]==fact for x in found["explained"])
