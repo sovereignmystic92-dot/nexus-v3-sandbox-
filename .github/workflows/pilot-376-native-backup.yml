@@ -180,7 +180,10 @@ jobs:
                   print(name,"retention verified")
               import shutil
               target=Path(os.environ["RUNNER_TEMP"])/"gm-backup"
-              shutil.copytree(store,target/".graymatter")
+              import stat
+              def ignore_runtime(directory,names):
+                  return [n for n in names if stat.S_ISSOCK((Path(directory)/n).lstat().st_mode)]
+              shutil.copytree(store,target/".graymatter",ignore=ignore_runtime)
               (target/"receipts.json").write_text(json.dumps(receipts))
               assert len(receipts)==3
               print("Native store staged privately")
