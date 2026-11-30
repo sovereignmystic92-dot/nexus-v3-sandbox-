@@ -121,9 +121,10 @@ jobs:
                   assert receipt["provenance"]["confidence"]=="unverified"
               import shutil, hashlib
               backup=Path(os.environ["RUNNER_TEMP"])/"graymatter-oceans-backup"
-              shutil.copytree(store,backup)
+              subprocess.run([binary,"daemon","stop"],cwd=cwd,check=True)
+              shutil.copytree(store,backup,ignore=shutil.ignore_patterns("*.sock","*.pid","*.lock"))
               def inventory(path):
-                  return {str(p.relative_to(path)):hashlib.sha256(p.read_bytes()).hexdigest() for p in path.rglob("*") if p.is_file()}
+                  return {str(p.relative_to(path)):hashlib.sha256(p.read_bytes()).hexdigest() for p in path.rglob("*") if p.is_file() and p.suffix not in {".sock",".pid",".lock"}}
               assert inventory(store)==inventory(backup) and inventory(backup)
               with tempfile.TemporaryDirectory() as restored:
                   shutil.copytree(backup,Path(restored)/".graymatter")
