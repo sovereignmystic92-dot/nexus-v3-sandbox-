@@ -1,0 +1,79 @@
+name: Pilot 372 GrayMatter portable storage
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pilot-372-graymatter-portable.yml'
+permissions:
+  contents: read
+jobs:
+  memory:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/372-retrieval-checkpoint'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Discover native memory contracts and verify synthetic fact roundtrip
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, tempfile, os
+          binary = os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+          with tempfile.TemporaryDirectory() as cwd:
+              subprocess.run([binary,"init","--store-only","--quiet"],cwd=cwd,check=True)
+              from pathlib import Path
+              store=Path(cwd)/".graymatter"
+              if not store.is_dir(): raise RuntimeError("Expected isolated store missing")
+              def rpc(method, params):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [
+                              {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}},
+                              {"jsonrpc":"2.0","method":"notifications/initialized"},
+                              {"jsonrpc":"2.0","id":2,"method":method,"params":params}]:
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  response=json.loads(line)
+                                  if response.get("id")==msg["id"]: break
+                              if "error" in response or response.get("result",{}).get("isError"): raise RuntimeError("MCP operation failed: "+json.dumps(response))
+                          return response["result"]
+                      finally: p.terminate()
+              listing=rpc("tools/list",{})
+              print(json.dumps(listing))
+              tools={t["name"]:t for t in listing["tools"]}
+              agent="pilot-372-retention"
+              def call(name, **kwargs):
+                  result=rpc("tools/call",{"name":name,"arguments":{"agent_id":agent,**kwargs}})
+                  print(name,json.dumps(result))
+                  return result.get("structuredContent",{})
+              first="Synthetic coastal wetlands reduce storm surge exposure."
+              second="Synthetic infrastructure planning incorporates coastal resilience."
+              one=call("memory_add",text=first,confidence="verified")["fact_id"]
+              two=call("memory_add",text=second,confidence="verified")["fact_id"]
+              if one==two: raise RuntimeError("Distinct facts share ID")
+              call("memory_reflect",action="pin",target=first)
+              found=call("memory_search",query="coastal wetlands",explain=True,top_k=8)
+              receipt=next(x for x in found["explained"] if x["provenance"]["fact_id"]==one)
+              if receipt["provenance"].get("pinned") is not True: raise RuntimeError("Pin not verified")
+              print("Pinned retention metadata verified after restart")
+              revised="Synthetic coastal wetlands can reduce storm surge exposure depending on local conditions."
+              new=call("memory_reflect",action="update",target=first,text=revised,confidence="verified")["fact_id"]
+              call("memory_reflect",action="pin",target=revised)
+              found=call("memory_search",query="coastal wetlands",explain=True,top_k=8)
+              receipt=next(x for x in found["explained"] if x["provenance"]["fact_id"]==new)
+              if receipt["provenance"].get("pinned") is not True: raise RuntimeError("Revised pin missing")
+              if one not in json.dumps(receipt["provenance"]): raise RuntimeError("Supersession lineage missing")
+              print("Revision lineage and pinned retention verified")
+              subprocess.run([binary,"export","--help"],cwd=cwd,check=True)
+              subprocess.run([binary,"import","--help"],cwd=cwd,check=True)
+              subprocess.run([binary,"daemon","--help"],cwd=cwd,check=True)
+          PY
