@@ -1,0 +1,277 @@
+name: Pilot 376 native GrayMatter backup and recovery
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pilot-376-native-backup.yml'
+permissions:
+  contents: read
+jobs:
+  oceans:
+    outputs:
+      block: ${{ steps.backup.outputs.block }}
+      digest: ${{ steps.backup.outputs.digest }}
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/372-retrieval-checkpoint'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Fetch existing Nexus Outputs privately
+        env:
+          NOTION_READ_TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,hashlib,urllib.request,urllib.parse,pathlib
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"oceans-private"
+          root.mkdir(mode=0o700)
+          (root/"docs").mkdir()
+          token=os.environ.get("NOTION_READ_TOKEN")
+          if not token: raise SystemExit("Credential unavailable")
+          sources={"greenland":"3e68c067-daa4-818e-b34f-c9363edbbfa6","sophia":"3e38c067-daa4-81c1-a7ce-cf691fec7fd6","barrow":"3ca8c067-daa4-8168-876c-d73abc128f21"}
+          manifest={}
+          for name,page in sources.items():
+              parts=[]
+              cursor=None
+              try:
+                  for _ in range(20):
+                      params={"page_size":100}
+                      if cursor: params["start_cursor"]=cursor
+                      req=urllib.request.Request("https://api.notion.com/v1/blocks/"+page+"/children?"+urllib.parse.urlencode(params),headers={"Authorization":"Bearer "+token,"Notion-Version":"2022-06-28"})
+                      with urllib.request.urlopen(req,timeout=20) as response: data=json.load(response)
+                      for b in data["results"]:
+                          parts.append("".join(t["plain_text"] for t in b[b["type"]].get("rich_text",[])))
+                      if not data["has_more"]: break
+                      cursor=data["next_cursor"]
+                  else: raise RuntimeError("pagination limit")
+              except Exception as e:
+                  print(name,"blocked",getattr(e,"code","fetch error"))
+                  continue
+              raw="\n".join(parts).encode()
+              if not raw.strip(): continue
+              (root/"docs"/(name+".txt")).write_bytes(raw)
+              manifest[name]={"page":page,"sha256":hashlib.sha256(raw).hexdigest()}
+              print(name,"top-level output snapshot captured")
+          (root/"manifest.json").write_text(json.dumps(manifest))
+          if len(manifest)<2: raise SystemExit("Fewer than two accessible outputs")
+          PY
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned Gleann and provision embeddings
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/tevfik/gleann/cmd/gleann@f50d0e77072c730d0cf2b41714a0f4d001bf9b26
+          curl -fsSL https://ollama.com/install.sh -o "$RUNNER_TEMP/ollama-install.sh"
+          sh "$RUNNER_TEMP/ollama-install.sh"
+          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+            OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          OLLAMA_HOST=127.0.0.1:11434 timeout 600s ollama pull bge-m3
+      - name: Index and test source-bound retrieval in fresh CLI processes
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/oceans-private"
+          export HOME="$root/home"
+          mkdir -p "$HOME/.gleann"
+          printf '%s' '{"embedding_provider":"ollama","embedding_model":"bge-m3","ollama_host":"http://127.0.0.1:11434","llm_provider":"ollama","rerank_enabled":false,"expand":false}' > "$HOME/.gleann/config.json"
+          unset OLLAMA_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY
+          binary="$RUNNER_TEMP/pilot-bin/gleann"
+          "$binary" index build oceans --docs "$root/docs" > "$root/build.log" 2>&1 || { echo "Failed: index build"; exit 1; }
+          echo "Passed: index build"
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Retain only claims with retrieved verbatim evidence
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, tempfile, os
+          binary = os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+          with tempfile.TemporaryDirectory() as cwd:
+              subprocess.run([binary,"init","--store-only","--quiet"],cwd=cwd,check=True)
+              from pathlib import Path
+              store=Path(cwd)/".graymatter"
+              if not store.is_dir(): raise RuntimeError("Expected isolated store missing")
+              def rpc(method, params):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [
+                              {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}},
+                              {"jsonrpc":"2.0","method":"notifications/initialized"},
+                              {"jsonrpc":"2.0","id":2,"method":method,"params":params}]:
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  response=json.loads(line)
+                                  if response.get("id")==msg["id"]: break
+                              if "error" in response or response.get("result",{}).get("isError"): raise RuntimeError("MCP operation failed")
+                          return response["result"]
+                      finally: p.terminate()
+              listing=rpc("tools/list",{})
+
+              tools={t["name"]:t for t in listing["tools"]}
+              agent="pilot-372-retention"
+              def call(name, **kwargs):
+                  result=rpc("tools/call",{"name":name,"arguments":{"agent_id":agent,**kwargs}})
+
+                  return result.get("structuredContent",{})
+              records=[
+                  ("greenland","possessing territory and possessing usable access/capability","Existing Greenland analysis distinguishes territorial ownership from usable access; Politics, Law, Military."),
+                  ("sophia","control of interpretation can be as important as control of resources","Existing Sophia analysis proposes epistemic authority as an analytical mechanism; Religion, Philosophy, Mythology, Symbolism; historical verification open."),
+                  ("barrow","shared term","Existing Barrow-wights analysis cautions against equating fictional entities by shared terminology; Folklore, Mythology, Symbolism; fictional canon.")]
+              root=Path(os.environ["RUNNER_TEMP"])/"oceans-private"
+              import re
+              env=dict(os.environ,HOME=str(root/"home"),GLEANN_REMOTE_ADDR="off")
+              gleann=str(Path(os.environ["RUNNER_TEMP"])/"pilot-bin/gleann")
+              def search(query):
+                  with subprocess.Popen([gleann,"mcp","--tools","full"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          def request(msg):
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: return
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("Gleann MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]:
+                                      if "error" in obj or obj.get("result",{}).get("isError"): raise RuntimeError("Gleann MCP request failed")
+                                      return obj["result"]
+                          request({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}})
+                          request({"jsonrpc":"2.0","method":"notifications/initialized"})
+                          return request({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gleann_search","arguments":{"index":"oceans","query":query,"top_k":10}}})
+                      finally: p.terminate()
+              def strings(obj):
+                  if isinstance(obj,str):
+                      yield obj
+                      try: decoded=json.loads(obj)
+                      except ValueError: return
+                      if isinstance(decoded,(dict,list)): yield from strings(decoded)
+                  elif isinstance(obj,dict):
+                      for v in obj.values(): yield from strings(v)
+                  elif isinstance(obj,list):
+                      for v in obj: yield from strings(v)
+              norm=lambda x: " ".join(x.split()).casefold()
+              manifest=json.loads((root/"manifest.json").read_text())
+              receipts=[]
+              for name,anchor,claim in records:
+                  if name not in manifest: continue
+                  raw=(root/"docs"/(name+".txt")).read_text()
+                  result=search(claim)
+                  if norm(anchor) not in norm(raw) or not any(norm(anchor) in norm(v) for v in strings(result)):
+                      print(name,"anchor not retrieved")
+                      continue
+                  fact=json.dumps(manifest[name],sort_keys=True)+" | output snapshot evidence: "+anchor+" | "+claim
+                  fid=rpc("tools/call",{"name":"memory_add","arguments":{"agent_id":agent,"text":fact,"confidence":"unverified"}})["structuredContent"]["fact_id"]
+                  rpc("tools/call",{"name":"memory_reflect","arguments":{"agent_id":agent,"action":"pin","target":fact}})
+                  receipts.append((name,fid,fact,claim))
+              if len(receipts)<2: raise RuntimeError("Fewer than two source-bound records retained")
+              for name,fid,fact,claim in receipts:
+                  found=rpc("tools/call",{"name":"memory_search","arguments":{"agent_id":agent,"query":claim,"explain":True,"top_k":8}})["structuredContent"]
+                  receipt=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                  assert receipt["text"]==fact and receipt["provenance"]["pinned"] is True
+                  assert receipt["provenance"]["confidence"]=="unverified"
+                  print(name,"retention verified")
+              import shutil
+              target=Path(os.environ["RUNNER_TEMP"])/"gm-backup"
+              shutil.copytree(store,target/".graymatter")
+              (target/"receipts.json").write_text(json.dumps(receipts))
+              assert len(receipts)==3
+              print("Native store staged privately")
+          PY
+      - name: Upload native store to isolated Notion page
+        id: backup
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,pathlib,zipfile
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          z=root/"gm.zip"
+          with zipfile.ZipFile(z,"w",zipfile.ZIP_DEFLATED) as f:
+              for p in (root/"gm-backup").rglob("*"):
+                  if p.is_file() and not p.is_symlink(): f.write(p,p.relative_to(root/"gm-backup"))
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          base="https://api.notion.com/v1/"
+          def check(r):
+              r.raise_for_status()
+              return r.json()
+          u=check(requests.post(base+"file_uploads",headers=h,json={"filename":"gm.zip","content_type":"application/zip"},timeout=30))
+          with z.open("rb") as f:
+              check(requests.post(base+"file_uploads/"+u["id"]+"/send",headers=h,files={"file":("gm.zip",f,"application/zip")},timeout=60))
+          b=check(requests.patch(base+"blocks/4288c067-daa4-8153-9c38-f41c169ae6c4/children",headers=h,json={"children":[{"type":"file","file":{"type":"file_upload","file_upload":{"id":u["id"]}}}]},timeout=30))["results"][0]
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f: f.write("block="+b["id"]+"\ndigest="+hashlib.sha256(z.read_bytes()).hexdigest()+"\n")
+          print("Native backup attached")
+          PY
+      - name: Remove private source and index
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/oceans-private" "$RUNNER_TEMP/gm-backup" "$RUNNER_TEMP/gm.zip"
+  recover:
+    needs: oceans
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Recover native store and verify cumulative memory
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+          BLOCK: ${{ needs.oceans.outputs.block }}
+          DIGEST: ${{ needs.oceans.outputs.digest }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert len(receipts)==3
+              verify()
+              fact="Pilot 376 operational observation: native backup restored on independent runner"
+              fid=call("memory_add",text=fact,confidence="unverified")["fact_id"]
+              found=call("memory_search",query=fact,explain=True,top_k=8)
+              assert any(x["provenance"]["fact_id"]==fid and x["text"]==fact for x in found["explained"])
+              verify()
+              print("Cumulative addition and original retention verified; updated store not yet republished")
+          PY
