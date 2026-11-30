@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/pilot-372-install.yml'
+      - 'scripts/pilot_372_checkpoint.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.9'
@@ -40,3 +44,8 @@ jobs:
           test -f .graymatter/MEMORY.md
           "$RUNNER_TEMP/pilot-bin/graymatter" init --store-only --quiet
           test -f .graymatter/MEMORY.md
+      - name: Verify native checkpoint recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s python3 scripts/pilot_372_checkpoint.py "$RUNNER_TEMP/pilot-bin/graymatter"
