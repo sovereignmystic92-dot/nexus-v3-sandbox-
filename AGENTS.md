@@ -60,6 +60,12 @@ These instructions apply to Codex and other coding agents working in this reposi
     - GitHub unavailability does not prevent authorized independent intake, analysis or staging, but Rule 16 publication still requires its immutable GitHub claim. Never transfer an unresolved claim or intent to another writer, repeat an uncertain create, or substitute an unverified lock. A GitHub-independent publication mechanism requires separate reviewed policy and demonstrated exclusive custody before live use.
     - Reconcile existing outputs and receipts when services return. Keep operational evidence distinct from offline validation; no audit promotion follows merely from fallback execution. Review older PRs against current main and retain only useful non-superseded changes through normal review and CI.
 
+18. Publication failover (activation conditional). Rules 16–17 remain effective until the failover implementation and its exclusive-custody mechanism are reviewed, merged and verified in a controlled live acceptance run. This rule defines the required design; it does not itself activate another writer.
+    - Separate replaceable execution assignment from the immutable destination publication claim. A fallback may take an unclaimed eligible source only after authoritative exclusive assignment and proof the prior executor cannot acquire or use a claim concurrently. Heartbeat expiry alone is not proof. Use existing durable infrastructure and standing source authorization.
+    - Preserve all existing claims and intents. A claimed or uncertain transaction remains with its original custody and read-only reconciliation unless a separately reviewed provider-enforced idempotency or fencing mechanism demonstrably permits safe recovery. Never reset a claim or repeat an uncertain create.
+    - Require exact source binding, destination reconciliation, one definitive claim, independent Cortex readback, Notion receipt and normal Knowledge Mastery consumption. Keep unrelated work moving. No new per-source owner approval for eligible backlog items.
+    - Acceptance must demonstrate primary unavailability, actual fallback publication of an eligible real source, durable receipts, and no duplicate when the primary returns. Cybernetics is a reconciliation candidate, not an exception to existing claims. Until activation evidence exists, no fallback publication authority is granted.
+
 ## Standard engineering handoff
 For each Codex task, report:
 - Goal and owner authorization
