@@ -43,5 +43,14 @@
     "verified": true,
     "parent": "5bce58d3ad4f9beb9936a38f4fd782f5e3c77a9cde53fcd7acc8f2fc410e57ca",
     "parent_block": "4288c067-daa4-81d0-8d2b-d36a6d0f0ef0"
+  },
+  {
+    "generation": 6,
+    "block": "4288c067-daa4-8197-8780-d07de67f4639",
+    "digest": "028500e2846fdd51a5fe57d61068ff9fad7568503751281bed0750bc43633513",
+    "verification_job": 141861060175,
+    "verified": true,
+    "parent": "f44f4d3c7d1c3c79048f33f911bb21687145ea6aee65264f44b77e00e45c6daa",
+    "parent_block": "4288c067-daa4-816f-a538-e4f3e0c3f941"
   }
 ]
