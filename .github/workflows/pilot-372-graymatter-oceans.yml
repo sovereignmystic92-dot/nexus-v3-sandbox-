@@ -119,8 +119,23 @@ jobs:
                   receipt=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
                   assert receipt["text"]==fact and receipt["provenance"]["pinned"] is True
                   assert receipt["provenance"]["confidence"]=="unverified"
-              print("Four attributed source-derived records verified after process restarts")
+              import shutil, hashlib
+              backup=Path(os.environ["RUNNER_TEMP"])/"graymatter-oceans-backup"
+              shutil.copytree(store,backup)
+              def inventory(path):
+                  return {str(p.relative_to(path)):hashlib.sha256(p.read_bytes()).hexdigest() for p in path.rglob("*") if p.is_file()}
+              assert inventory(store)==inventory(backup) and inventory(backup)
+              with tempfile.TemporaryDirectory() as restored:
+                  shutil.copytree(backup,Path(restored)/".graymatter")
+                  assert inventory(Path(restored)/".graymatter")==inventory(backup)
+                  cwd=restored
+                  for anchor,claim in records:
+                      fact=source+" | "+claim
+                      found=rpc("tools/call",{"name":"memory_search","arguments":{"agent_id":agent,"query":claim,"explain":True,"top_k":8}})["structuredContent"]
+                      assert any(x["text"]==fact and x["provenance"]["pinned"] is True for x in found["explained"])
+              shutil.rmtree(backup)
+              print("Four attributed records verified after database copy and restoration; same runner only")
           PY
       - name: Remove private source
         if: always()
-        run: rm -rf "$RUNNER_TEMP/oceans-private"
+        run: rm -rf "$RUNNER_TEMP/oceans-private" "$RUNNER_TEMP/graymatter-oceans-backup"
