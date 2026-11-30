@@ -67,7 +67,9 @@ jobs:
                                   if obj.get("id")==msg["id"]: break
                               assert "error" not in obj and not obj.get("result",{}).get("isError")
                           return obj["result"]["structuredContent"]
-                      finally: p.terminate()
+                      finally:
+                          p.terminate()
+                          p.wait(timeout=10)
               def verify():
                   for name,fid,fact,claim in receipts:
                       found=call("memory_search",query=claim,explain=True,top_k=8)
@@ -87,7 +89,12 @@ jobs:
               print("Revision lineage and unaffected records independently verified")
               env={**os.environ,"GRAYMATTER_KG":"1"}
               def cli(*args):
-                  return subprocess.run([binary,*args],cwd=cwd,env=env,check=True,capture_output=True,text=True,timeout=90).stdout
+                  result=subprocess.run([binary,*args,"--dir",str(pathlib.Path(cwd)/".graymatter")],cwd=cwd,env=env,capture_output=True,text=True,timeout=90)
+                  if result.returncode:
+                      err=result.stderr.lower()
+                      categories=[x for x in ("lock","timeout","not found","not available","permission","daemon","unknown flag","no graph","read-only","database","not initialized") if x in err]
+                      raise RuntimeError(f"Graph command {args[0:2]} failed: exit={result.returncode}, diagnostic categories={categories}, stderr bytes={len(result.stderr)}")
+                  return result.stdout
               before=json.loads(cli("kg","inspect","--json","--no-daemon"))
               cli("consolidate","pilot-372-retention","--no-daemon")
               after=json.loads(cli("kg","inspect","--json","--no-daemon"))
