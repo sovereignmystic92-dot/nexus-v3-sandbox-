@@ -10,9 +10,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   reconcile:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/372-retrieval-checkpoint'
+    outputs:
+      matches: ${{ steps.scan.outputs.matches }}
     runs-on: ubuntu-latest
     steps:
       - name: Inspect existing backup lineage without writes
+        id: scan
         env:
           TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
         run: |
@@ -47,10 +51,12 @@ jobs:
               if not d['has_more']: break
               cursor=d['next_cursor']
           print('Inspected receipt archives:',candidates,'Gen8 candidates:',matches)
+          assert candidates >= 113
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('matches='+str(matches)+'\n')
           PY
   extend:
     needs: reconcile
-    if: ${{ false }}
+    if: needs.reconcile.outputs.matches == '0' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/372-retrieval-checkpoint'
     outputs:
       block: ${{ steps.publish.outputs.block }}
       digest: ${{ steps.publish.outputs.digest }}
@@ -168,7 +174,8 @@ jobs:
           python3 - <<'PY'
           import os,requests,hashlib,pathlib,zipfile
           root=pathlib.Path(os.environ["RUNNER_TEMP"])
-          z=root/"gm-successor.zip"
+          filename="gm-gen8-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]+".zip"
+          z=root/filename
           with zipfile.ZipFile(z,"w",zipfile.ZIP_DEFLATED) as f:
               for p in (root/"gm-backup").rglob("*"):
                   if p.is_file() and not p.is_symlink(): f.write(p,p.relative_to(root/"gm-backup"))
@@ -177,16 +184,16 @@ jobs:
           def check(r):
               r.raise_for_status()
               return r.json()
-          u=check(requests.post(base+"file_uploads",headers=h,json={"filename":"gm-successor.zip","content_type":"application/zip"},timeout=30))
+          u=check(requests.post(base+"file_uploads",headers=h,json={"filename":filename,"content_type":"application/zip"},timeout=30))
           with z.open("rb") as f:
-              check(requests.post(base+"file_uploads/"+u["id"]+"/send",headers=h,files={"file":("gm-successor.zip",f,"application/zip")},timeout=60))
+              check(requests.post(base+"file_uploads/"+u["id"]+"/send",headers=h,files={"file":(filename,f,"application/zip")},timeout=60))
           b=check(requests.patch(base+"blocks/4288c067-daa4-8153-9c38-f41c169ae6c4/children",headers=h,json={"children":[{"type":"file","file":{"type":"file_upload","file_upload":{"id":u["id"]}}}]},timeout=30))["results"][0]
           with open(os.environ["GITHUB_OUTPUT"],"a") as f: f.write("block="+b["id"]+"\ndigest="+hashlib.sha256(z.read_bytes()).hexdigest()+"\n")
           print("Native backup attached")
           PY
       - name: Cleanup
         if: always()
-        run: rm -rf "$RUNNER_TEMP/gm-backup" "$RUNNER_TEMP/gm-successor.zip"
+        run: rm -rf "$RUNNER_TEMP/gm-backup" "$RUNNER_TEMP"/gm-gen8-*.zip
   verify:
     needs: extend
     runs-on: ubuntu-latest
