@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: pilot-376-isolated-writer
+  group: pilot-376-readonly-continuation-preflight
   cancel-in-progress: false
 jobs:
   extend:
