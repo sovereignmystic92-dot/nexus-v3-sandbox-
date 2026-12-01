@@ -23,12 +23,16 @@ def records(manifest):
         ids.add(identity)
     return result
 
-def verify_checkpoint(manifest, payload, predecessor=None):
+def verify_checkpoint(manifest, payload, predecessor=None, *, record_payloads):
     """Validate bytes and append-only continuity against a trusted predecessor.
     Provider readback and authorized head advancement are separate operations.
     """
     require(hashlib.sha256(payload).hexdigest() == digest(manifest["sha256"]), "payload mismatch")
     current = records(manifest)
+    require(set(record_payloads) == set(current), "record payload coverage mismatch")
+    for key, row in current.items():
+        require(isinstance(record_payloads[key], bytes), "record payload must be bytes")
+        require(hashlib.sha256(record_payloads[key]).hexdigest() == row["sha256"], "record content mismatch: " + key)
     require(type(manifest["generation"]) is int and manifest["generation"] >= 1, "invalid generation")
     if predecessor is None:
         require(manifest["generation"] == 1 and manifest["parent"] is None, "missing predecessor")
