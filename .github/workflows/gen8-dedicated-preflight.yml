@@ -142,8 +142,9 @@ jobs:
                   blocks.extend(data["results"])
                   if not data["has_more"]: break
                   cursor=data["next_cursor"]
-              raw="".join("".join(t["plain_text"] for t in x["code"]["rich_text"]) for x in blocks if x["type"]=="code")
-              assert len(raw)>10000 and "Four castles" in raw
+              parts=["".join(t["plain_text"] for t in x[x["type"]].get("rich_text",[])) for x in blocks if x["type"] in ("paragraph","code")]
+              raw="\n".join(parts)
+              assert len(raw.encode("utf-8"))>=10000 and "Four castles" in raw and "Full-fidelity transcript" in raw, "Source layout or completeness check failed"
               digest=hashlib.sha256(raw.encode()).hexdigest()
               claims=[
                   ("castles.recurring-cost","Economics; World Events","Infrastructure networks impose recurring costs beyond initial construction."),
