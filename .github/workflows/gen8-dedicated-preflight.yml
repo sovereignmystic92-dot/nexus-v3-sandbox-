@@ -1,7 +1,7 @@
 name: Dedicated Gen8 recovery preflight
 on:
-  push:
-    branches: [pilot/gen8-dedicated-recovery]
+  pull_request:
+    branches: [pilot/372-retrieval-checkpoint]
     paths: ['.github/workflows/gen8-dedicated-preflight.yml']
 permissions:
   contents: read
@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   reconcile:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/gen8-dedicated-recovery'
     outputs:
       matches: ${{ steps.scan.outputs.matches }}
     runs-on: ubuntu-latest
