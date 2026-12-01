@@ -1,0 +1,40 @@
+"""Pure validation primitives; no provider writes or head mutation."""
+import hashlib
+import re
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+def digest(value):
+    require(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value), "invalid digest")
+    return value
+
+def records(manifest):
+    result = {}
+    ids = set()
+    for row in manifest["records"]:
+        key, identity = row["key"], row["id"]
+        require(isinstance(key, str) and bool(key.strip()), "invalid key")
+        require(isinstance(identity, str) and bool(identity.strip()), "invalid identity")
+        require(key not in result and identity not in ids, "duplicate record")
+        digest(row["sha256"])
+        result[key] = row
+        ids.add(identity)
+    return result
+
+def verify_checkpoint(manifest, payload, predecessor=None):
+    """Validate bytes and append-only continuity against a trusted predecessor.
+    Provider readback and authorized head advancement are separate operations.
+    """
+    require(hashlib.sha256(payload).hexdigest() == digest(manifest["sha256"]), "payload mismatch")
+    current = records(manifest)
+    require(type(manifest["generation"]) is int and manifest["generation"] >= 1, "invalid generation")
+    if predecessor is None:
+        require(manifest["generation"] == 1 and manifest["parent"] is None, "missing predecessor")
+    else:
+        require(manifest["generation"] == predecessor["generation"] + 1, "generation mismatch")
+        require(manifest["parent"] == digest(predecessor["sha256"]), "parent mismatch")
+        for key, row in records(predecessor).items():
+            require(current.get(key) == row, "prior record missing or changed: " + key)
+    return current
