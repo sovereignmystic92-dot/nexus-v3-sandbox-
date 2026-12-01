@@ -170,11 +170,11 @@ jobs:
                   print("Redacted Gleann response structure:",json.dumps(shape(result)))
               assert len(semantic)==5, "Could not resolve five ordered Gleann hits"
               print("Gleann ordered identities:",semantic)
-              # Equal-weight reciprocal rank fusion, deterministic tie break.
+              # Semantic-weighted reciprocal rank fusion, deterministic tie break.
               scores={}
-              for ranking in (recovered,semantic):
+              for ranking,weight in ((recovered,1.0),(semantic,1.1)):
                   for rank,name in enumerate(ranking,1):
-                      scores[name]=scores.get(name,0)+1/(60+rank)
+                      scores[name]=scores.get(name,0)+weight/(60+rank)
               fused=sorted(scores,key=lambda name:(-scores[name],name))[:5]
               print("Fused top five:",fused)
               assert "oceans.authority-control" in fused
@@ -188,8 +188,8 @@ jobs:
               semantic=ordered_hits(result)
               assert len(semantic)==5 and "unknown" not in recovered
               scores={}
-              for ranking in (recovered,semantic):
-                  for rank,name in enumerate(ranking,1): scores[name]=scores.get(name,0)+1/(60+rank)
+              for ranking,weight in ((recovered,1.0),(semantic,1.1)):
+                  for rank,name in enumerate(ranking,1): scores[name]=scores.get(name,0)+weight/(60+rank)
               fused=sorted(scores,key=lambda name:(-scores[name],name))[:5]
               print("Castle fused top five:",fused)
               assert {"castles.recurring-cost","castles.fiscal-support"} <= set(fused)
