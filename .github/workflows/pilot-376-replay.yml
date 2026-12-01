@@ -72,13 +72,19 @@ jobs:
                       item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
                       assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
                       print(name,"native recovery verified")
-              assert len(receipts)==4
+              # Bounded replay against independently verified generation 7.
+              heads=json.load(open(os.path.join(os.environ["GITHUB_WORKSPACE"],"docs/pilot-376-verified-heads.json")))
+              head=next(h for h in heads if h["digest"]==os.environ["DIGEST"] and h["block"]==os.environ["BLOCK"])
+              assert head["verified"] is True and head["generation"]==7
+              expected={"greenland","sophia","barrow","operational","oceans-source","oceans.authority-control","oceans.exception-erosion","oceans.interdependence","oceans.resource-precaution","haiti.mandate-capacity","haiti.legitimacy-outcomes","haiti.policy-transfer","haiti.emergency-accountability","synthesis.institutional-effectiveness"}
+              assert len(receipts)==len(expected) and {x[0] for x in receipts}==expected
+              assert len({x[1] for x in receipts})==len(expected)
               lineage=json.loads((pathlib.Path(cwd)/"lineage.json").read_text())
-              assert lineage["predecessor_sha256"]=="08955b8b7539d8179691028fddcc4ddb50a1c7faa03b50e5cf5218096ca3d504"
-              assert lineage["predecessor_block"]=="4288c067-daa4-817d-bafe-f469cd7ae373"
+              assert lineage["predecessor_sha256"]==head["parent"]
+              assert lineage["predecessor_block"]==head["parent_block"]
               verify()
               revision=json.loads((pathlib.Path(cwd)/"revision.json").read_text())
-              found=call("memory_search",query=receipts[-1][2],explain=True,top_k=8)
+              found=call("memory_search",query=next(x[2] for x in receipts if x[1]==revision["new_id"]),explain=True,top_k=8)
               item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==revision["new_id"])
               assert revision["old_id"] in (item["provenance"].get("supersedes") or []) or any(x["fact_id"]==revision["old_id"] for x in (item["provenance"].get("replaces") or []))
               assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
