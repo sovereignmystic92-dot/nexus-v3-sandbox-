@@ -145,12 +145,18 @@ jobs:
                   elif isinstance(obj,list):
                       for v in obj: yield from strings(v)
               result=search(query)
-              # Preserve provider hit order, not receipt order.
-              semantic=[]
-              for v in strings(result):
-                  matches=[name for name,fid,fact,claim in receipts if fact in v or name+".txt" in v]
-                  if len(matches)==1 and matches[0] not in semantic:
-                      semantic.append(matches[0])
+              # Provider may return all ranked hits in one text block.
+              def ordered_hits(result):
+                  ordered=[]
+                  for v in strings(result):
+                      positions=[]
+                      for name,fid,fact,claim in receipts:
+                          offsets=[v.find(x) for x in (fact,name+".txt") if x and x in v]
+                          if offsets: positions.append((min(offsets),name))
+                      for _,name in sorted(positions):
+                          if name not in ordered: ordered.append(name)
+                  return ordered
+              semantic=ordered_hits(result)
               if len(semantic)!=5:
                   # Inspect structure without logging private content.
                   def shape(x,depth=0):
@@ -179,10 +185,7 @@ jobs:
               found=call("memory_search",query=query,explain=True,top_k=5)
               recovered=[names.get(x["provenance"]["fact_id"],"unknown") for x in found["explained"]]
               result=search(query)
-              semantic=[]
-              for v in strings(result):
-                  matches=[name for name,fid,fact,claim in receipts if fact in v or name+".txt" in v]
-                  if len(matches)==1 and matches[0] not in semantic: semantic.append(matches[0])
+              semantic=ordered_hits(result)
               assert len(semantic)==5 and "unknown" not in recovered
               scores={}
               for ranking in (recovered,semantic):
