@@ -49,4 +49,24 @@ def verify_checkpoint(manifest, payload, predecessor=None, *, record_payloads):
         require(manifest["parent"] == digest(predecessor["sha256"]), "parent mismatch")
         for key, row in records(predecessor).items():
             require(current.get(key) == row, "prior record missing or changed: " + key)
+    revision_heads(manifest)
     return current
+
+def revision_heads(manifest):
+    """Append-only revisions: each new record may supersede one earlier record."""
+    rows = records(manifest)
+    by_id = {row["id"]: row for row in rows.values()}
+    replaced = set()
+    for row in rows.values():
+        parent = row.get("supersedes")
+        if parent is None:
+            continue
+        require(isinstance(parent, str) and parent in by_id, "unknown revision parent")
+        require(parent != row["id"] and parent not in replaced, "self revision or fork")
+        replaced.add(parent)
+        seen = {row["id"]}
+        while parent is not None:
+            require(parent in by_id and parent not in seen, "invalid revision chain")
+            seen.add(parent)
+            parent = by_id[parent].get("supersedes")
+    return {identity: row for identity, row in by_id.items() if identity not in replaced}
