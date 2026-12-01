@@ -1,0 +1,61 @@
+name: Portable graph recovery pilot
+on:
+  push:
+    branches: [pilot/portable-graph-recovery]
+    paths: ['.github/workflows/portable-graph-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build source-linked graph fixture
+        run: |
+          python - <<'PY'
+          import sqlite3, hashlib
+          db=sqlite3.connect('graph.db')
+          db.execute('create table edges (source text, concept text, ref text, primary key(source,concept))')
+          rows=[
+            ('oceans','authority-capacity','4268c067daa481989c42c6cf616a2080'),
+            ('haiti','authority-capacity','4088c067daa4813bb1f0e1f1993120fb'),
+            ('castles','authority-capacity','3c48c067daa4812db706ca2fbd2e6b09'),
+            ('haiti','resource-sustainability','4088c067daa4813bb1f0e1f1993120fb'),
+            ('castles','resource-sustainability','3c48c067daa4812db706ca2fbd2e6b09')]
+          db.executemany('insert or ignore into edges values (?,?,?)',rows*2)
+          assert db.execute('select count(*) from edges').fetchone()[0]==5
+          db.commit()
+          db.close()
+          open('graph.sha256','w').write(hashlib.sha256(open('graph.db','rb').read()).hexdigest()+'  graph.db\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graph-fixture
+          path: |
+            graph.db
+            graph.sha256
+          retention-days: 1
+  restore:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: graph-fixture
+      - name: Verify independent recovery and traversal
+        run: |
+          sha256sum -c graph.sha256
+          python - <<'PY'
+          import sqlite3
+          db=sqlite3.connect('file:graph.db?mode=ro',uri=True)
+          assert db.execute('pragma integrity_check').fetchone()==('ok',)
+          rows=db.execute('select source,concept,ref from edges order by source,concept').fetchall()
+          assert rows==[
+            ('castles','authority-capacity','3c48c067daa4812db706ca2fbd2e6b09'),
+            ('castles','resource-sustainability','3c48c067daa4812db706ca2fbd2e6b09'),
+            ('haiti','authority-capacity','4088c067daa4813bb1f0e1f1993120fb'),
+            ('haiti','resource-sustainability','4088c067daa4813bb1f0e1f1993120fb'),
+            ('oceans','authority-capacity','4268c067daa481989c42c6cf616a2080')]
+          result=db.execute("select distinct b.source from edges a join edges b on a.concept=b.concept where a.source='oceans' and b.source<>a.source").fetchall()
+          assert set(result)=={('haiti',),('castles',)}
+          print('Fixture recovery, source identifiers and two-hop traversal verified')
+          PY
