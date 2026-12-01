@@ -27,6 +27,21 @@ Primary questions:
 
 **Isolation:** This project adds research documentation only. No changes to `AGENTS.md`, transcript dispatch, claim branches, CI triggers, schedules, credentials, scientific result stores, or independent audit gates. Nexus rules 9–17 retain full authority. No automatic PartnerProf service execution is installed by this charter.
 
+## Cooperative intelligence and archive access (owner approved)
+
+The project is authorized to consult relevant Nexus archives across all domains, including physics, biology, engineering, philosophy, history and fiction, through existing authenticated read permissions. This is a research mandate, not a new credential grant. Retrieve selectively, preserve canonical originals, cite exact source identity/revision and distinguish source claims from independently validated findings. Never transfer private archive material into this public repository or remote computation inputs; use minimal non-sensitive formal models. Unavailable sources remain explicitly deferred.
+
+- Knowledge Mastery: cross-domain retrieval and synthesis, competing hypotheses and contradictions.
+- CSF: causal structure, dependencies, boundary conditions and system-level consequences.
+- Adaptive Timeline: version hypotheses, evidence changes, falsification events and unresolved questions.
+- Skill Forge: reusable mathematical models, reproducible controls and code under existing engineering authority.
+- Cortex: retrieve authorized derived knowledge; publication only through applicable existing rules.
+- Civilization Engine: explore implications as labeled scenarios, never substitute simulation for observation.
+- PartnerProf: mandatory explicit computational checkpoint for each supported experimental model; retain exact-task approval and actual result evidence.
+- ChatGPT: coordinate these capabilities as analytical roles, not assumed autonomous agents.
+
+Research loop: retrieve -> connect -> hypothesize -> compute -> independently validate -> learn -> refine. Feed verified findings back through existing authorized Nexus knowledge workflows; stage unpublished findings separately. No automatic promotion, new worker, schedule, provider permission or publication authority follows from this charter. Continue eligible archive analysis when computation is blocked, marking the experiment NOT_RUN or HOLD. Archive access and cooperative execution must be demonstrated by actual source-bound pilot evidence before claiming operational integration.
+
 ## Research tracks
 
 | Track | Scope | Admission threshold |
