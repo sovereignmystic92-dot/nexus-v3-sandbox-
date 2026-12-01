@@ -1,6 +1,7 @@
 """Pure validation primitives; no provider writes or head mutation."""
 import hashlib
 import re
+import json
 
 def require(condition, message):
     if not condition:
@@ -23,6 +24,12 @@ def records(manifest):
         ids.add(identity)
     return result
 
+def checkpoint_bytes(manifest, record_payloads):
+    """Canonical envelope binds metadata and exact record bytes."""
+    metadata = {k: v for k, v in manifest.items() if k != "sha256"}
+    envelope = {"manifest": metadata, "records": {k: v.hex() for k, v in record_payloads.items()}}
+    return json.dumps(envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+
 def verify_checkpoint(manifest, payload, predecessor=None, *, record_payloads):
     """Validate bytes and append-only continuity against a trusted predecessor.
     Provider readback and authorized head advancement are separate operations.
@@ -33,6 +40,7 @@ def verify_checkpoint(manifest, payload, predecessor=None, *, record_payloads):
     for key, row in current.items():
         require(isinstance(record_payloads[key], bytes), "record payload must be bytes")
         require(hashlib.sha256(record_payloads[key]).hexdigest() == row["sha256"], "record content mismatch: " + key)
+    require(payload == checkpoint_bytes(manifest, record_payloads), "checkpoint binding mismatch")
     require(type(manifest["generation"]) is int and manifest["generation"] >= 1, "invalid generation")
     if predecessor is None:
         require(manifest["generation"] == 1 and manifest["parent"] is None, "missing predecessor")
