@@ -1,0 +1,17 @@
+# Memory Forge — Cortex functional parity acceptance
+Owner approved 2026-12-02. Existing project scope, not a new deferred mission.
+## Required acceptance
+- [ ] Fresh retrieval and full original-transcript loop (fresh retrieval workflow 46895842956 passed; full loop outstanding).
+- [ ] Unified memory interface: search, exact fetch, synthesized recall, write, write status, conflicts, controlled forgetting.
+- [ ] Novelty, redundancy, idempotency and evidence quality gate.
+- [ ] Typed claims, confidence, observed/inferred basis, event time, contradiction tracking and supersession without destructive overwrite.
+- [ ] Explainable coherence assessment; agreement is not truth.
+- [ ] Semantic graph acceptance, source binding and reproducible graph digest.
+- [ ] Consolidation and revision acceptance; Meditate implementation remains after foundation architecture lock.
+- [ ] Cross-session and authorized cross-application access.
+- [ ] Inventory, export, reconcile and migrate existing Cortex knowledge without loss.
+- [ ] End-to-end functional parity and independent acceptance before retiring Cortex.
+## Boundaries
+Preserve Rule 16–17, existing mutation authority, source originals, recovery lineage, and no paid API without approval. Gemini excluded where possible; Codex suspension and unattended deferral unchanged. No claim of proprietary algorithm equivalence. No deletion or retirement authorized by this checklist.
+## Evidence
+All six hosted workflows at 671ed18f9542ed5d8427c39663050c9c8e898ce4 completed successfully. Fresh retrieval does not establish generated reasoning accuracy.
