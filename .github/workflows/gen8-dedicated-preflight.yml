@@ -29,8 +29,13 @@ jobs:
           if check.json()['results'] or check.json()['has_more']:
               import hashlib
               rows=check.json()['results']
-              assert not check.json()['has_more'] and len(rows)==1, 'Unexpected destination contents'
-              b=rows[0]
+              assert not check.json()['has_more'], 'Unexpected paginated destination contents'
+              registry_id='42a8c067-daa4-8106-818d-fa33cef7cc3d'
+              registry=[x for x in rows if x['id']==registry_id and x['type']=='child_page']
+              assert len(registry)<=1, 'Duplicate recovery registry'
+              checkpoints=[x for x in rows if not (x['id']==registry_id and x['type']=='child_page')]
+              assert len(checkpoints)==1, 'Unexpected destination contents'
+              b=checkpoints[0]
               assert b['id']=='4298c067-daa4-81bd-8e77-f7d1dff23f8e' and b['type']=='file', 'Unexpected checkpoint'
               q=requests.get(b['file']['file']['url'],timeout=60)
               q.raise_for_status()
