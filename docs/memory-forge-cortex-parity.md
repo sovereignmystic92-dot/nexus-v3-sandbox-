@@ -15,3 +15,6 @@ Owner approved 2026-12-02. Existing project scope, not a new deferred mission.
 Preserve Rule 16–17, existing mutation authority, source originals, recovery lineage, and no paid API without approval. Gemini excluded where possible; Codex suspension and unattended deferral unchanged. No claim of proprietary algorithm equivalence. No deletion or retirement authorized by this checklist.
 ## Evidence
 All six hosted workflows at 671ed18f9542ed5d8427c39663050c9c8e898ce4 completed successfully. Fresh retrieval does not establish generated reasoning accuracy.
+
+## Owner-approved transcript pipeline reconciliation (2026-12-02)
+Required alongside Cortex functional parity before project closure. Prove existing transcript workflow integration through supervised real-source intake, exact Notion source integrity, authorized extraction and persistent write, independent recovery, cross-session retrieval, combined Knowledge Mastery/CSF/Adaptive Timeline use, failure recovery without duplicate mutations, and auditable stage receipts. Gen9 is isolated acceptance before operational integration. Automatic YouTube acquisition and unattended execution remain deferred. Do not retire Cortex before verified migration and parity. Source integrity workflow 46899350272 passed at 86e1c566e2a8f5916c90b7f7618d5dc227cff294; all six workflows passed. No new memory publication established.
