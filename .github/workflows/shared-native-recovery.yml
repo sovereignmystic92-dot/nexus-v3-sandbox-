@@ -34,15 +34,25 @@ jobs:
           assert os.environ["TOKEN"], "read-only credentials required"
           h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
           title="Nexus — Recovery registry Gen 8 (pilot)"
-          response=requests.post("https://api.notion.com/v1/search",headers=h,json={"query":title,"page_size":100},timeout=30)
-          response.raise_for_status()
-          result=response.json()
-          assert not result.get("has_more"), "ambiguous registry search"
           matches=[]
-          for page in result["results"]:
-              if page["object"]!="page": continue
-              titles=[p for p in page["properties"].values() if p["type"]=="title"]
-              if any("".join(t["plain_text"] for t in p["title"])==title for p in titles): matches.append(page)
+          cursor=None
+          seen=set()
+          for _ in range(20):
+              query={"query":title,"page_size":100}
+              if cursor: query["start_cursor"]=cursor
+              response=requests.post("https://api.notion.com/v1/search",headers=h,json=query,timeout=30)
+              response.raise_for_status()
+              result=response.json()
+              for page in result["results"]:
+                  if page["object"]!="page": continue
+                  titles=[p for p in page["properties"].values() if p["type"]=="title"]
+                  if any("".join(t["plain_text"] for t in p["title"])==title for p in titles): matches.append(page)
+              if not result.get("has_more"): break
+              cursor=result.get("next_cursor")
+              assert cursor and cursor not in seen, "invalid search pagination"
+              seen.add(cursor)
+          else:
+              raise RuntimeError("registry search exceeds bounded pagination")
           assert len(matches)==1, "registry missing or ambiguous"
           response=requests.get("https://api.notion.com/v1/blocks/"+matches[0]["id"]+"/children",headers=h,timeout=30)
           response.raise_for_status()
