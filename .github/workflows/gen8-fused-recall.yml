@@ -194,4 +194,15 @@ jobs:
               print("Castle fused top five:",fused)
               assert {"castles.recurring-cost","castles.fiscal-support"} <= set(fused)
               print("Gen8 Castle conceptual recall passed")
+              # Bounded integration preflight: evidence custody, not semantic truth.
+              ledger=json.loads(pathlib.Path("docs/evidence/gen8-evidence-ledger-r4.json").read_text())
+              assert len(ledger["candidates"])==43
+              assert len(ledger["nodes"])==16
+              assert all(x.get("accepted") is False for x in ledger["candidates"])
+              castle=json.loads(pathlib.Path("docs/evidence/gen8-castle-source-review.json").read_text())
+              assert castle["accepted"] is False
+              assert {x["id"] for x in castle["candidates"]}=={5,8,13}
+              required={"oceans.authority-control","haiti.mandate-capacity","haiti.legitimacy-outcomes","castles.recurring-cost","castles.fiscal-support","synthesis.institutional-effectiveness"}
+              assert required <= set(names.values())
+              print("Integrated evidence custody preflight passed; semantic and temporal reasoning acceptance remain separate")
           PY
