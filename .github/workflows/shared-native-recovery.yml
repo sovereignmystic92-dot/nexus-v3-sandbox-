@@ -115,4 +115,18 @@ jobs:
               assert revision["old_id"] in (item["provenance"].get("supersedes") or []) or any(x["fact_id"]==revision["old_id"] for x in (item["provenance"].get("replaces") or []))
               assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
               print("Native continuation preflight verified; no successor published")
+              # Reconstruct a conservative receipt graph, not the local reviewed graph.
+              import sqlite3
+              graph=pathlib.Path(cwd)/"receipt-graph.sqlite"
+              with sqlite3.connect(graph) as db:
+                  db.executescript("CREATE TABLE nodes(key TEXT PRIMARY KEY, fact_id TEXT UNIQUE, fact TEXT, claim TEXT); CREATE TABLE edges(a TEXT REFERENCES nodes(key), b TEXT REFERENCES nodes(key), kind TEXT, PRIMARY KEY(a,b)); CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);")
+                  db.executemany("INSERT INTO nodes VALUES(?,?,?,?)",receipts)
+                  db.execute("INSERT INTO metadata VALUES('native_digest',?)",(head["digest"],))
+                  db.execute("INSERT INTO metadata VALUES('revision',?)",(json.dumps(revision,sort_keys=True),))
+                  db.execute("INSERT INTO metadata VALUES('scope','receipt inventory only; no inferred relationships')")
+              with sqlite3.connect(graph) as db:
+                  assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
+                  assert db.execute("SELECT count(*) FROM nodes").fetchone()[0]==len(receipts)
+                  assert db.execute("SELECT count(*) FROM edges").fetchone()[0]==0
+              print("Receipt graph reconstruction verified; private publication not attempted")
           PY
