@@ -44,3 +44,53 @@ def prepare_shadow_handoff(*, prepared, source_page, source_sha256,
         "output_text": report["output_text"],
         "provider_writes_allowed": False,
     }
+
+
+def execute_local_shadow(*, journal_path, memory_path, prepared, source_page,
+                         source_sha256, analysis_gate, read_archive):
+    """Exercise the supervised workflow with isolated SQLite memory and no live writer."""
+    from pathlib import Path
+
+    from .sqlite_memory_transport import SQLiteMemoryTransport
+    from .transcript_supervised_host import execute_supervised
+
+    if Path(journal_path).resolve() == Path(memory_path).resolve():
+        raise ValueError("shadow memory and journal require distinct paths")
+
+    package = prepare_shadow_handoff(
+        prepared=prepared, source_page=source_page, source_sha256=source_sha256,
+        archive_observation=read_archive(source_page, source_sha256),
+        analysis_gate=analysis_gate,
+    )
+    prefix = f"NEXUS_SOURCE_PAGE={source_page}\nNEXUS_SOURCE_SHA256={source_sha256}\n"
+    if not package["output_text"].startswith(prefix):
+        raise ValueError("analysis output lacks the supervised source header")
+
+    owner = "memory-forge-local-shadow"
+    memory = SQLiteMemoryTransport(memory_path)
+
+    def request(operation, payload):
+        if operation == "archive_read":
+            return read_archive(payload["page_id"], payload["source_sha256"])
+        name = payload["name"]
+        if name != package["output_id"]:
+            raise ValueError("shadow output identity mismatch")
+        if operation == "cortex_get":
+            observed = memory.get(name)
+            if observed is None:
+                return None
+            return dict(name=name, owner=owner, id=observed.id,
+                        version=observed.version, content=observed.content)
+        if operation == "cortex_create" and payload["expected_owner"] == owner:
+            memory.create(name, payload["content"], ())
+            return None
+        raise ValueError("unsupported shadow operation")
+
+    receipt = execute_supervised(
+        journal_path=journal_path, prepared=prepared, source_page=source_page,
+        source_sha256=source_sha256, output_name=package["output_id"],
+        analysis=package["output_text"][len(prefix):], expected_owner=owner,
+        request=request, allow_create=True, analysis_gate=analysis_gate,
+    )
+    return dict(receipt, idempotency_key=package["idempotency_key"],
+                destination="isolated_sqlite_shadow")
