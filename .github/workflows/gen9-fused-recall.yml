@@ -173,7 +173,17 @@ jobs:
                   ranked=adaptive(question)
                   print("Experimental adaptive top eight:",ranked)
                   if not expected <= set(ranked): adaptive_failures.append(question)
+              # Additional nonblind regression queries, not used to tune the first experiment.
+              for question,expected in [
+                  ("What recurring expenses sustain a medieval fortress and its garrison?",{"castles.recurring-cost","castles.fiscal-support"}),
+                  ("How might repeated exceptions weaken collective international rules?",{"oceans.exception-erosion"}),
+                  ("Why should public approval be distinguished from humanitarian results?",{"haiti.legitimacy-outcomes"}),
+                  ("Do inertial observers measure the same vacuum light speed?",{"relativity.invariance"})]:
+                  ranked=adaptive(question)
+                  print("Additional regression:",question,ranked)
+                  if not expected <= set(ranked): adaptive_failures.append(question)
               print("Experimental adaptive failures:",adaptive_failures)
+              assert not adaptive_failures, "Experimental regression failed: "+str(adaptive_failures)
               assert not strict_failures, "Strict retrieval gate remains open: "+str(strict_failures)
               print("Gen9 bounded cross-domain retrieval passed")
           PY
