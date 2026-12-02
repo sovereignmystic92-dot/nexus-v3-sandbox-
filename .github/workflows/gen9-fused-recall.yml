@@ -128,6 +128,7 @@ jobs:
                       for _,name in sorted(positions):
                           if name not in ordered: ordered.append(name)
                   return ordered
+              strict_failures=[]
               for question,expected in [
                   (query,{"relativity.entanglement"}),
                   ("When was special relativity formulated?",{"relativity.history"}),
@@ -138,7 +139,16 @@ jobs:
                   semantic=ordered_hits(search(question))
                   print("Native:",ids,"Gleann:",semantic)
                   assert "unknown" not in ids and len(semantic)==5
-                  assert expected <= set(ids)|set(semantic)
+                  if not expected <= set(ids)|set(semantic):
+                      # Expand retrieval using the original question, not expected IDs.
+                      expanded=call("memory_search",query=question,explain=True,top_k=20)
+                      expanded_ids=[names.get(x["provenance"]["fact_id"],"unknown") for x in expanded["explained"]]
+                      print("Expanded native ranking:",expanded_ids)
+                      assert "unknown" not in expanded_ids
+                      assert expected <= set(expanded_ids)|set(semantic), "Expanded recall failed"
+                      print("Strict initial recall failed; expanded recall diagnostic passed")
+                      strict_failures.append(question)
                   assert expected & set(semantic)
+              assert not strict_failures, "Strict retrieval gate remains open: "+str(strict_failures)
               print("Gen9 bounded cross-domain retrieval passed")
           PY
