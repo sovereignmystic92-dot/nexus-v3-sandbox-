@@ -205,4 +205,18 @@ jobs:
               required={"oceans.authority-control","haiti.mandate-capacity","haiti.legitimacy-outcomes","castles.recurring-cost","castles.fiscal-support","synthesis.institutional-effectiveness"}
               assert required <= set(names.values())
               print("Integrated evidence custody preflight passed; semantic and temporal reasoning acceptance remain separate")
+              # Fresh queries: do not supply expected answers to either retrieval engine.
+              challenges=[
+                  ("KM-fresh","Can a legal mandate exist without the personnel needed to implement it?",{"haiti.mandate-capacity","oceans.authority-control"}),
+                  ("CSF-fresh","What ongoing financial and logistical inputs sustain a territorial infrastructure network?",{"castles.recurring-cost","castles.fiscal-support"}),
+                  ("AT-fresh","How can repeated exceptions gradually change the effectiveness of international rules?",{"oceans.exception-erosion"}),
+              ]
+              for label,question,expected in challenges:
+                  native=call("memory_search",query=question,explain=True,top_k=8)
+                  native_ids=[names.get(x["provenance"]["fact_id"],"unknown") for x in native["explained"]]
+                  semantic_ids=ordered_hits(search(question))
+                  assert "unknown" not in native_ids and len(semantic_ids)==5
+                  assert expected <= set(native_ids+semantic_ids), label+" missing required evidence"
+                  print(label,"fresh retrieval verified",json.dumps({"native":native_ids,"semantic":semantic_ids}))
+              print("Fresh retrieval challenge passed; reasoning generation and independent grading not exercised")
           PY
