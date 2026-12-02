@@ -1,0 +1,78 @@
+name: Gen9 hosted semantic retrieval
+on:
+  pull_request:
+    branches: [pilot/gen8-dedicated-recovery]
+    paths: ['.github/workflows/gen9-hosted-retrieval.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  semantic:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/gen9-hosted-retrieval'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Download pinned checkpoint and verify artifact digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/sovereignmystic92-dot/nexus-v3-sandbox-/actions/artifacts/15611979415/zip > "$RUNNER_TEMP/checkpoint.zip"
+          echo "7f0248e6aac44d45378128412300ed9078973d41cae0d29a5c7693c6edcb50e4  $RUNNER_TEMP/checkpoint.zip" | sha256sum -c
+      - name: Build pinned Gleann and start local BGE-M3
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/tevfik/gleann/cmd/gleann@f50d0e77072c730d0cf2b41714a0f4d001bf9b26
+          curl -fsSL https://ollama.com/install.sh -o "$RUNNER_TEMP/install.sh"
+          sh "$RUNNER_TEMP/install.sh"
+          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+            OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          OLLAMA_HOST=127.0.0.1:11434 timeout 600s ollama pull bge-m3
+      - name: Test dense retrieval of exact checkpoint payloads
+        run: |
+          python3 - <<'PY'
+          import io, json, os, pathlib, subprocess, zipfile
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root / "checkpoint.zip") as outer, zipfile.ZipFile(io.BytesIO(outer.read("gen9.zip"))) as inner:
+              rows = json.loads(inner.read("receipts.json"))
+          records = {r[0]: r[2] for r in rows}
+          assert len(records) == len(rows) == 20
+          docs = root / "gen9-docs"
+          docs.mkdir()
+          for key, body in records.items():
+              assert key and pathlib.Path(key).name == key
+              (docs / (key + ".md")).write_text(body + "\n")
+          home = root / "gen9-home"
+          (home / ".gleann").mkdir(parents=True)
+          (home / ".gleann/config.json").write_text(json.dumps({
+              "embedding_provider": "ollama", "embedding_model": "bge-m3",
+              "ollama_host": "http://127.0.0.1:11434", "rerank_enabled": False, "expand": False}))
+          env = dict(os.environ, HOME=str(home), GLEANN_REMOTE_ADDR="off")
+          binary = str(root / "bin/gleann")
+          subprocess.run([binary, "index", "build", "gen9", "--docs", str(docs)], env=env, check=True, timeout=300)
+          cases = [
+              ("Different inertial observers measure the speed of a light beam in empty space. Do their measurements agree?", "relativity.invariance"),
+              ("What year did Einstein publish his theory of special relativity?", "relativity.history"),
+              ("Could correlated measurements on separated particles be used as a superluminal telegraph?", "relativity.entanglement"),
+              ("Why does a telescope show faraway objects as they were in the past?", "relativity.observation"),
+              ("Can a maritime rule have legal legitimacy without the means to enforce it?", "oceans.authority-control"),
+          ]
+          ranks = []
+          for query, expected in cases:
+              raw = subprocess.check_output([binary, "search", "gen9", query, "--top-k", "5",
+                  "--json", "--no-expand", "--no-rerank", "--no-hybrid"], env=env, timeout=90)
+              hits = json.loads(raw)
+              keys = [pathlib.Path(h["metadata"]["source"]).stem for h in hits]
+              assert all(h["text"] == records[k] for k, h in zip(keys, hits))
+              rank = keys.index(expected) + 1 if expected in keys else None
+              print(expected, rank, flush=True)
+              ranks.append(rank)
+          assert all(rank is not None and rank <= 3 for rank in ranks), ranks
+          PY
