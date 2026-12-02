@@ -1,0 +1,1092 @@
+{
+  "candidates": [
+    {
+      "endpoints": [
+        "barrow",
+        "castles.recurring-cost"
+      ],
+      "retrieval": [
+        {
+          "from": "barrow",
+          "rank": 5
+        }
+      ],
+      "status": "unreviewed",
+      "id": 1,
+      "screening": "exclude_from_pilot",
+      "rationale": "No cost mechanism in fictional record",
+      "accepted": false
+    },
+    {
+      "endpoints": [
+        "barrow",
+        "greenland"
+      ],
+      "retrieval": [
+        {
+          "from": "barrow",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 2,
+      "screening": "unresolved",
+      "rationale": "Different access mechanisms; analogy not substantiated",
+      "accepted": false,
+      "review_r3": {
+        "classification": "exclude_from_accepted_graph",
+        "rationale": "Different access mechanisms; analogy not substantiated"
+      }
+    },
+    {
+      "endpoints": [
+        "barrow",
+        "oceans.authority-control"
+      ],
+      "retrieval": [
+        {
+          "from": "barrow",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 3,
+      "screening": "unresolved",
+      "rationale": "Fictional agency not legal enforcement",
+      "accepted": false,
+      "review_r3": {
+        "classification": "exclude_from_accepted_graph",
+        "rationale": "Fictional agency not legal enforcement"
+      }
+    },
+    {
+      "endpoints": [
+        "barrow",
+        "sophia"
+      ],
+      "retrieval": [
+        {
+          "from": "sophia",
+          "rank": 3
+        },
+        {
+          "from": "barrow",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 4,
+      "screening": "unresolved",
+      "rationale": "Interpretive comparison needs original canon and theology",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Interpretive comparison needs original canon and theology"
+      },
+      "review_r4": {
+        "classification": "unresolved",
+        "rationale": "Derived fictional and theological analyses only; original canon and theology not reconciled.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "castles.fiscal-support",
+        "castles.recurring-cost"
+      ],
+      "retrieval": [
+        {
+          "from": "castles.recurring-cost",
+          "rank": 2
+        },
+        {
+          "from": "castles.fiscal-support",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 5,
+      "screening": "provenance_or_source_support_candidate",
+      "rationale": "Revenue supports recurring expenditure in castle transcript",
+      "accepted": false,
+      "evidence_review": {
+        "type": "source_passage_support",
+        "source_page": "3c48c067-daa4-812d-b706-ca2fbd2e6b09",
+        "passage": "The settlers' rents and tolls and taxes helped feed the soldiers.",
+        "passage_sha256": "82d94c72a0bb19030070c434757562152f4ccd499b44d4a07c002cfc63c54601",
+        "status": "passage_located",
+        "limitations": "Source revision digest not independently matched; source claims not externally verified."
+      }
+    },
+    {
+      "endpoints": [
+        "castles.fiscal-support",
+        "greenland"
+      ],
+      "retrieval": [
+        {
+          "from": "greenland",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 6,
+      "screening": "unresolved",
+      "rationale": "Infrastructure and resource support analogy needs evidence",
+      "accepted": false,
+      "review_r3": {
+        "classification": "bounded_analogy",
+        "rationale": "Infrastructure requires sustained resources; Greenland output does not establish a fiscal model."
+      }
+    },
+    {
+      "endpoints": [
+        "castles.fiscal-support",
+        "oceans-source"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans-source",
+          "rank": 5
+        },
+        {
+          "from": "castles.fiscal-support",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 7,
+      "screening": "unresolved",
+      "rationale": "Generic source similarity",
+      "accepted": false,
+      "review_r3": {
+        "classification": "exclude_from_accepted_graph",
+        "rationale": "Generic source similarity"
+      }
+    },
+    {
+      "endpoints": [
+        "castles.fiscal-support",
+        "oceans.authority-control"
+      ],
+      "retrieval": [
+        {
+          "from": "castles.fiscal-support",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 8,
+      "screening": "unresolved",
+      "rationale": "Fiscal support versus legal enforcement: possible capacity analogy",
+      "accepted": false,
+      "review_r3": {
+        "classification": "bounded_analogy",
+        "rationale": "Fiscal capacity and enforcement capacity are distinct prerequisites of effective control."
+      }
+    },
+    {
+      "endpoints": [
+        "castles.fiscal-support",
+        "oceans.interdependence"
+      ],
+      "retrieval": [
+        {
+          "from": "castles.fiscal-support",
+          "rank": 5
+        }
+      ],
+      "status": "unreviewed",
+      "id": 9,
+      "screening": "unresolved",
+      "rationale": "Collective rules versus revenue model not equivalent",
+      "accepted": false,
+      "review_r3": {
+        "classification": "exclude_from_accepted_graph",
+        "rationale": "Collective rules versus revenue model not equivalent"
+      }
+    },
+    {
+      "endpoints": [
+        "castles.fiscal-support",
+        "operational"
+      ],
+      "retrieval": [
+        {
+          "from": "operational",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 10,
+      "screening": "exclude_from_pilot",
+      "rationale": "Internal backup unrelated to fiscal support",
+      "accepted": false
+    },
+    {
+      "endpoints": [
+        "castles.recurring-cost",
+        "oceans.exception-erosion"
+      ],
+      "retrieval": [
+        {
+          "from": "castles.recurring-cost",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 11,
+      "screening": "unresolved",
+      "rationale": "Different failure mechanisms; analogy needs evidence",
+      "accepted": false,
+      "review_r3": {
+        "classification": "exclude_from_accepted_graph",
+        "rationale": "Different failure mechanisms; analogy needs evidence"
+      }
+    },
+    {
+      "endpoints": [
+        "castles.recurring-cost",
+        "operational"
+      ],
+      "retrieval": [
+        {
+          "from": "operational",
+          "rank": 2
+        },
+        {
+          "from": "castles.recurring-cost",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 12,
+      "screening": "exclude_from_pilot",
+      "rationale": "Internal backup unrelated to recurring costs",
+      "accepted": false
+    },
+    {
+      "endpoints": [
+        "castles.recurring-cost",
+        "synthesis.institutional-effectiveness"
+      ],
+      "retrieval": [
+        {
+          "from": "castles.recurring-cost",
+          "rank": 5
+        }
+      ],
+      "status": "unreviewed",
+      "id": 13,
+      "screening": "unresolved",
+      "rationale": "Recurring resources may constrain implementation; synthesis analogy",
+      "accepted": false,
+      "review_r3": {
+        "classification": "bounded_analogy",
+        "rationale": "Recurring expenditure constrains implementation; no universal causal claim."
+      }
+    },
+    {
+      "endpoints": [
+        "greenland",
+        "haiti.legitimacy-outcomes"
+      ],
+      "retrieval": [
+        {
+          "from": "greenland",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 14,
+      "screening": "unresolved",
+      "rationale": "Alliance legitimacy versus intervention outcomes needs evidence",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Alliance legitimacy versus intervention outcomes needs evidence"
+      },
+      "review_r4": {
+        "classification": "unresolved",
+        "rationale": "Alliance costs and intervention legitimacy are distinct; no common outcome measure.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "greenland",
+        "oceans.authority-control"
+      ],
+      "retrieval": [
+        {
+          "from": "greenland",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 15,
+      "screening": "unresolved",
+      "rationale": "Formal status versus usable capability: bounded analogy",
+      "accepted": false,
+      "review_r3": {
+        "classification": "bounded_analogy",
+        "rationale": "Greenland output distinguishes sovereignty from usable access; Oceans transcript distinguishes legal rights from enforcement."
+      }
+    },
+    {
+      "endpoints": [
+        "greenland",
+        "sophia"
+      ],
+      "retrieval": [
+        {
+          "from": "greenland",
+          "rank": 5
+        }
+      ],
+      "status": "unreviewed",
+      "id": 16,
+      "screening": "unresolved",
+      "rationale": "Epistemic versus territorial authority not equivalent",
+      "accepted": false,
+      "review_r3": {
+        "classification": "exclude_from_accepted_graph",
+        "rationale": "Epistemic versus territorial authority not equivalent"
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.emergency-accountability",
+        "haiti.legitimacy-outcomes"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.legitimacy-outcomes",
+          "rank": 4
+        },
+        {
+          "from": "haiti.emergency-accountability",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 17,
+      "screening": "unresolved",
+      "rationale": "Normative accountability versus measured legitimacy needs review",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Normative accountability versus measured legitimacy needs review"
+      },
+      "review_r4": {
+        "classification": "normative_hypothesis",
+        "rationale": "Accountability may affect legitimacy; causal effect not demonstrated.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.emergency-accountability",
+        "haiti.mandate-capacity"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.mandate-capacity",
+          "rank": 3
+        },
+        {
+          "from": "haiti.emergency-accountability",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 18,
+      "screening": "unresolved",
+      "rationale": "Mandate and accountability distinct; normative link",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Mandate and accountability distinct; normative link"
+      },
+      "review_r4": {
+        "classification": "normative_hypothesis",
+        "rationale": "Transcript says troops do not appear to be working under the mandate; exit and accountability requirements are normative.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.emergency-accountability",
+        "haiti.policy-transfer"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.policy-transfer",
+          "rank": 3
+        },
+        {
+          "from": "haiti.emergency-accountability",
+          "rank": 5
+        }
+      ],
+      "status": "unreviewed",
+      "id": 19,
+      "screening": "unresolved",
+      "rationale": "Policy transfer versus accountability needs review",
+      "accepted": false,
+      "review_r3": {
+        "classification": "exclude_from_accepted_graph",
+        "rationale": "Policy transfer versus accountability needs review"
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.emergency-accountability",
+        "sophia"
+      ],
+      "retrieval": [
+        {
+          "from": "sophia",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 20,
+      "screening": "exclude_from_pilot",
+      "rationale": "Theological authority not intervention accountability",
+      "accepted": false
+    },
+    {
+      "endpoints": [
+        "haiti.emergency-accountability",
+        "synthesis.institutional-effectiveness"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.emergency-accountability",
+          "rank": 4
+        },
+        {
+          "from": "synthesis.institutional-effectiveness",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 21,
+      "screening": "unresolved",
+      "rationale": "Normative extension not established by synthesis",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Normative extension not established by synthesis"
+      },
+      "review_r4": {
+        "classification": "normative_hypothesis",
+        "rationale": "Accountability is not an explicit input to the stored synthesis.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.legitimacy-outcomes",
+        "haiti.mandate-capacity"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.mandate-capacity",
+          "rank": 4
+        },
+        {
+          "from": "haiti.legitimacy-outcomes",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 22,
+      "screening": "unresolved",
+      "rationale": "Distinct institutional dimensions; source review needed",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Distinct institutional dimensions; source review needed"
+      },
+      "review_r4": {
+        "classification": "bounded_analogy",
+        "rationale": "Transcript separately discusses mission failure, mandate and popularity; these are distinct dimensions, not causal evidence.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.legitimacy-outcomes",
+        "haiti.policy-transfer"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.legitimacy-outcomes",
+          "rank": 5
+        },
+        {
+          "from": "haiti.policy-transfer",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 23,
+      "screening": "unresolved",
+      "rationale": "Transferability and outcomes need source review",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Transferability and outcomes need source review"
+      },
+      "review_r4": {
+        "classification": "bounded_analogy",
+        "rationale": "Transcript contrasts domestic popularity with uncertain overseas success; transferability is not established.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.legitimacy-outcomes",
+        "sophia"
+      ],
+      "retrieval": [
+        {
+          "from": "sophia",
+          "rank": 5
+        }
+      ],
+      "status": "unreviewed",
+      "id": 24,
+      "screening": "exclude_from_pilot",
+      "rationale": "Epistemic authority not public legitimacy",
+      "accepted": false
+    },
+    {
+      "endpoints": [
+        "haiti.legitimacy-outcomes",
+        "synthesis.institutional-effectiveness"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.legitimacy-outcomes",
+          "rank": 3
+        },
+        {
+          "from": "synthesis.institutional-effectiveness",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 25,
+      "screening": "provenance_or_source_support_candidate",
+      "rationale": "Explicit synthesis input in workflow",
+      "accepted": false,
+      "evidence_review": {
+        "type": "synthesis_input",
+        "status": "implementation_provenance_confirmed",
+        "commit": "6616e4e7f5d7143c3b1af30536d1a822e0359b63",
+        "path": ".github/workflows/pilot-376-institutional-synthesis.yml",
+        "limitations": "Dependency confirmed; semantic truth and exact source revision pending."
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.mandate-capacity",
+        "haiti.policy-transfer"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.mandate-capacity",
+          "rank": 5
+        },
+        {
+          "from": "haiti.policy-transfer",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 26,
+      "screening": "unresolved",
+      "rationale": "Capacity and transferability need source review",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Capacity and transferability need source review"
+      },
+      "review_r4": {
+        "classification": "bounded_analogy",
+        "rationale": "Transcript cautions that domestic deployment experience does not guarantee success abroad; capacity is context dependent.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.mandate-capacity",
+        "synthesis.institutional-effectiveness"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.mandate-capacity",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 27,
+      "screening": "provenance_or_source_support_candidate",
+      "rationale": "Explicit synthesis input in workflow",
+      "accepted": false,
+      "evidence_review": {
+        "type": "synthesis_input",
+        "status": "implementation_provenance_confirmed",
+        "commit": "6616e4e7f5d7143c3b1af30536d1a822e0359b63",
+        "path": ".github/workflows/pilot-376-institutional-synthesis.yml",
+        "limitations": "Dependency confirmed; semantic truth and exact source revision pending."
+      }
+    },
+    {
+      "endpoints": [
+        "haiti.policy-transfer",
+        "synthesis.institutional-effectiveness"
+      ],
+      "retrieval": [
+        {
+          "from": "haiti.policy-transfer",
+          "rank": 5
+        },
+        {
+          "from": "synthesis.institutional-effectiveness",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 28,
+      "screening": "unresolved",
+      "rationale": "Not explicit synthesis input; possible extension",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Not explicit synthesis input; possible extension"
+      },
+      "review_r4": {
+        "classification": "hypothesis",
+        "rationale": "Policy transfer is not an explicit synthesis input; extension requires review.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "oceans-source",
+        "oceans.authority-control"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans-source",
+          "rank": 2
+        },
+        {
+          "from": "oceans.authority-control",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 29,
+      "screening": "provenance_or_source_support_candidate",
+      "rationale": "Source-derived claim in workflow",
+      "accepted": false,
+      "evidence_review": {
+        "type": "source_derivation",
+        "source_page": "4268c067-daa4-8198-9c42-c6cf616a2080",
+        "passage": "International tribunals can determine legal rights, but they cannot enforce their judgments through force.",
+        "passage_sha256": "4cf067f9d314f3edf2963508e421fefd8ac35ccd94bcbeb2174e4de12bb025cd",
+        "status": "passage_located",
+        "limitations": "Source revision digest not independently matched; source claims not externally verified."
+      }
+    },
+    {
+      "endpoints": [
+        "oceans-source",
+        "oceans.exception-erosion"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans-source",
+          "rank": 4
+        },
+        {
+          "from": "oceans.exception-erosion",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 30,
+      "screening": "provenance_or_source_support_candidate",
+      "rationale": "Source-derived claim in workflow",
+      "accepted": false,
+      "evidence_review": {
+        "type": "source_derivation",
+        "source_page": "4268c067-daa4-8198-9c42-c6cf616a2080",
+        "passage": "It is [music] more likely to die through a succession of smaller exceptions.",
+        "passage_sha256": "109ade90e77f87c85c49a65a2ddc663f54d399b50a63ddbe885719fc9e6b6904",
+        "status": "passage_located",
+        "limitations": "Source revision digest not independently matched; source claims not externally verified."
+      }
+    },
+    {
+      "endpoints": [
+        "oceans-source",
+        "oceans.interdependence"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans-source",
+          "rank": 3
+        },
+        {
+          "from": "oceans.interdependence",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 31,
+      "screening": "provenance_or_source_support_candidate",
+      "rationale": "Source-derived claim in workflow",
+      "accepted": false,
+      "evidence_review": {
+        "type": "source_derivation",
+        "source_page": "4268c067-daa4-8198-9c42-c6cf616a2080",
+        "passage": "Beijing therefore benefits from the open seas even as it seeks greater control over certain regions.",
+        "passage_sha256": "5d96b77bde0d16c08415015773fb09932d1c37e42b811964466f32a7226319f3",
+        "status": "passage_located",
+        "limitations": "Source revision digest not independently matched; source claims not externally verified."
+      }
+    },
+    {
+      "endpoints": [
+        "oceans-source",
+        "oceans.resource-precaution"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans.resource-precaution",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 32,
+      "screening": "provenance_or_source_support_candidate",
+      "rationale": "Source-derived claim in workflow",
+      "accepted": false,
+      "evidence_review": {
+        "type": "source_derivation",
+        "source_page": "4268c067-daa4-8198-9c42-c6cf616a2080",
+        "passage": "The only thing preventing a freefor-all mining frenzy is that lawmakers cannot seem to agree on environmental safeguards.",
+        "passage_sha256": "dd456309e831adde72dba273aa3d5d11f312b1c6d072d9d16d3a698e362b7c13",
+        "status": "passage_located",
+        "limitations": "Source revision digest not independently matched; source claims not externally verified."
+      }
+    },
+    {
+      "endpoints": [
+        "oceans.authority-control",
+        "oceans.exception-erosion"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans.exception-erosion",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 33,
+      "screening": "unresolved",
+      "rationale": "Enforcement and erosion linked in transcript framing",
+      "accepted": false,
+      "review_r3": {
+        "classification": "source_derived_link",
+        "rationale": "Oceans describes enforcement by governments and cumulative exceptions; causal magnitude unverified."
+      }
+    },
+    {
+      "endpoints": [
+        "oceans.authority-control",
+        "oceans.interdependence"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans.authority-control",
+          "rank": 3
+        },
+        {
+          "from": "oceans.interdependence",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 34,
+      "screening": "unresolved",
+      "rationale": "Collective benefits versus enforcement tension needs passage review",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Collective benefits versus enforcement tension needs passage review"
+      },
+      "review_r4": {
+        "classification": "source_support_candidate",
+        "rationale": "Oceans transcript distinguishes tribunal rights from enforcement and describes benefits of open seas alongside regional control.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "oceans.authority-control",
+        "oceans.resource-precaution"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans.authority-control",
+          "rank": 5
+        },
+        {
+          "from": "oceans.resource-precaution",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 35,
+      "screening": "unresolved",
+      "rationale": "Resource precaution versus enforcement needs passage review",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Resource precaution versus enforcement needs passage review"
+      },
+      "review_r4": {
+        "classification": "unresolved",
+        "rationale": "Environmental safeguards and enforcement are discussed but their specific relationship is not established.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "oceans.authority-control",
+        "operational"
+      ],
+      "retrieval": [
+        {
+          "from": "operational",
+          "rank": 5
+        }
+      ],
+      "status": "unreviewed",
+      "id": 36,
+      "screening": "exclude_from_pilot",
+      "rationale": "Internal backup unrelated to maritime authority",
+      "accepted": false
+    },
+    {
+      "endpoints": [
+        "oceans.authority-control",
+        "synthesis.institutional-effectiveness"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans.authority-control",
+          "rank": 2
+        }
+      ],
+      "status": "unreviewed",
+      "id": 37,
+      "screening": "provenance_or_source_support_candidate",
+      "rationale": "Explicit synthesis input in workflow",
+      "accepted": false,
+      "evidence_review": {
+        "type": "synthesis_input",
+        "status": "implementation_provenance_confirmed",
+        "commit": "6616e4e7f5d7143c3b1af30536d1a822e0359b63",
+        "path": ".github/workflows/pilot-376-institutional-synthesis.yml",
+        "limitations": "Dependency confirmed; semantic truth and exact source revision pending."
+      }
+    },
+    {
+      "endpoints": [
+        "oceans.exception-erosion",
+        "oceans.interdependence"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans.exception-erosion",
+          "rank": 5
+        },
+        {
+          "from": "oceans.interdependence",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 38,
+      "screening": "unresolved",
+      "rationale": "Exceptions and collective benefit tension in source framing",
+      "accepted": false,
+      "review_r3": {
+        "classification": "source_derived_link",
+        "rationale": "Oceans describes benefits of open seas alongside challenges to rules."
+      }
+    },
+    {
+      "endpoints": [
+        "oceans.exception-erosion",
+        "oceans.resource-precaution"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans.exception-erosion",
+          "rank": 4
+        },
+        {
+          "from": "oceans.resource-precaution",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 39,
+      "screening": "unresolved",
+      "rationale": "Resource incentives and exceptions linked in source framing",
+      "accepted": false,
+      "review_r3": {
+        "classification": "source_derived_link",
+        "rationale": "Oceans describes mineral incentives, disputed safeguards and precedent for exceptions."
+      }
+    },
+    {
+      "endpoints": [
+        "oceans.exception-erosion",
+        "operational"
+      ],
+      "retrieval": [
+        {
+          "from": "operational",
+          "rank": 3
+        }
+      ],
+      "status": "unreviewed",
+      "id": 40,
+      "screening": "exclude_from_pilot",
+      "rationale": "Internal backup unrelated to maritime exceptions",
+      "accepted": false
+    },
+    {
+      "endpoints": [
+        "oceans.interdependence",
+        "oceans.resource-precaution"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans.resource-precaution",
+          "rank": 5
+        }
+      ],
+      "status": "unreviewed",
+      "id": 41,
+      "screening": "unresolved",
+      "rationale": "Resource governance tension needs passage review",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Resource governance tension needs passage review"
+      },
+      "review_r4": {
+        "classification": "bounded_analogy",
+        "rationale": "Collective seabed rules and strategic mineral incentives create a governance tension; not a quantified causal finding.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "oceans.interdependence",
+        "synthesis.institutional-effectiveness"
+      ],
+      "retrieval": [
+        {
+          "from": "oceans.interdependence",
+          "rank": 5
+        },
+        {
+          "from": "synthesis.institutional-effectiveness",
+          "rank": 5
+        }
+      ],
+      "status": "unreviewed",
+      "id": 42,
+      "screening": "unresolved",
+      "rationale": "Possible extension beyond explicit synthesis inputs",
+      "accepted": false,
+      "review_r3": {
+        "classification": "hold_for_passage_review",
+        "rationale": "Possible extension beyond explicit synthesis inputs"
+      },
+      "review_r4": {
+        "classification": "hypothesis",
+        "rationale": "Interdependence is not an explicit synthesis input; extension requires review.",
+        "accepted": false,
+        "evidence_scope": "Retrieved archive excerpts and pinned workflow; full source revision and independent review pending"
+      }
+    },
+    {
+      "endpoints": [
+        "sophia",
+        "synthesis.institutional-effectiveness"
+      ],
+      "retrieval": [
+        {
+          "from": "sophia",
+          "rank": 4
+        }
+      ],
+      "status": "unreviewed",
+      "id": 43,
+      "screening": "unresolved",
+      "rationale": "Epistemic authority not institutional outcome evidence",
+      "accepted": false,
+      "review_r3": {
+        "classification": "exclude_from_accepted_graph",
+        "rationale": "Epistemic authority not institutional outcome evidence"
+      }
+    }
+  ],
+  "checkpoint": "9ae2254f1c1a935b2b3f0d6562d7ae109acf3c3755e59e950c604f780b9d1d19",
+  "nodes": [
+    "barrow",
+    "castles.fiscal-support",
+    "castles.recurring-cost",
+    "greenland",
+    "haiti.emergency-accountability",
+    "haiti.legitimacy-outcomes",
+    "haiti.mandate-capacity",
+    "haiti.policy-transfer",
+    "oceans-source",
+    "oceans.authority-control",
+    "oceans.exception-erosion",
+    "oceans.interdependence",
+    "oceans.resource-precaution",
+    "operational",
+    "sophia",
+    "synthesis.institutional-effectiveness"
+  ],
+  "artifact_sha256": "2041bc9ce7218ee0f894840f10f3c80b2b9b60aa7bc95db1b370dcd10c444a7d",
+  "review_scope": "Revision 4: all 43 provisionally classified; 13 additional dispositions; no final acceptance.",
+  "parent_ledger_sha256": "eddf7619c8ed52c2aa8576334c16e655c8789269808078c19976061269707dfb"
+}
