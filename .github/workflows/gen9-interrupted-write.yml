@@ -1,0 +1,123 @@
+name: Gen9 interrupted write recovery
+on:
+  pull_request:
+    branches: [pilot/gen8-dedicated-recovery]
+    paths: ['.github/workflows/gen9-interrupted-write.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  recover:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/gen9-hosted-retrieval'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Verify original checkpoint artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/sovereignmystic92-dot/nexus-v3-sandbox-/actions/artifacts/15611979415/zip > "$RUNNER_TEMP/checkpoint.zip"
+          echo "7f0248e6aac44d45378128412300ed9078973d41cae0d29a5c7693c6edcb50e4  $RUNNER_TEMP/checkpoint.zip" | sha256sum -c
+      - name: Build pinned GrayMatter
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Interrupt after native commit and reconcile without mutation
+        run: |
+          python3 - <<'PY'
+          import hashlib, io, json, os, pathlib, subprocess, tempfile, zipfile
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          binary = str(root / "bin/graymatter")
+          # The extracted store is a disposable copy of the verified artifact.
+          temp = tempfile.TemporaryDirectory()
+          cwd = temp.name
+          store = pathlib.Path(cwd)
+          artifact = root / "checkpoint.zip"
+          with zipfile.ZipFile(artifact) as outer, zipfile.ZipFile(io.BytesIO(outer.read("gen9.zip"))) as inner:
+              for name in inner.namelist():
+                  member = pathlib.PurePosixPath(name)
+                  assert not member.is_absolute() and ".." not in member.parts
+              inner.extractall(cwd)
+          receipts = (store / "receipts.json").read_bytes()
+          lineage = (store / "lineage.json").read_bytes()
+          prior = json.loads(receipts)
+          assert len(prior) == len({row[1] for row in prior}) == 20
+          def call(name,**args):
+              with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                  try:
+                      for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                          p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                          if "id" not in msg: continue
+                          while True:
+                              line=p.stdout.readline()
+                              if not line: raise RuntimeError("MCP closed")
+                              obj=json.loads(line)
+                              if obj.get("id")==msg["id"]: break
+                          assert "error" not in obj and not obj.get("result",{}).get("isError")
+                      return obj["result"]["structuredContent"]
+                  finally: p.terminate()
+          label = "Gen9 interrupted write receipt probe"
+          checkpoint = hashlib.sha256(artifact.read_bytes()).hexdigest()
+          payload = f"{label}; synthetic local recovery test; checkpoint_sha256={checkpoint}"
+          intent = store / "probe-intent.json"
+          receipt = store / "probe-receipt.json"
+          def digest(text):
+              return hashlib.sha256(text.encode()).hexdigest()
+          def persist(path, value):
+              tmp = path.with_suffix(".tmp")
+              with tmp.open("x") as f:
+                  json.dump(value, f, sort_keys=True)
+                  f.flush()
+                  os.fsync(f.fileno())
+              tmp.replace(path)
+              fd = os.open(path.parent, os.O_DIRECTORY)
+              try:
+                  os.fsync(fd)
+              finally:
+                  os.close(fd)
+          def lookup(query, text):
+              result = call("memory_search", query=query, explain=True, top_k=20)
+              return [item for item in result["explained"] if item["text"] == text]
+          def reconcile():
+              saved = json.loads(intent.read_text())
+              assert saved == {"label": label, "payload_sha256": digest(payload), "checkpoint_sha256": checkpoint}
+              matches = lookup(saved["label"], payload)
+              if len(matches) != 1:
+                  return "hold"
+              actual = matches[0]
+              assert digest(actual["text"]) == saved["payload_sha256"]
+              assert actual["provenance"]["confidence"] == "unverified"
+              recovered = dict(saved, fact_id=actual["provenance"]["fact_id"])
+              if receipt.exists():
+                  assert json.loads(receipt.read_text()) == recovered
+              else:
+                  persist(receipt, recovered)
+              return "verified"
+          persist(intent, {"label": label, "payload_sha256": digest(payload), "checkpoint_sha256": checkpoint})
+          assert reconcile() == "hold" and not receipt.exists()
+          child = os.fork()
+          if child == 0:
+              try:
+                  result = call("memory_add", text=payload, confidence="unverified")
+                  assert result["fact_id"]
+                  os._exit(77)
+              except BaseException:
+                  os._exit(78)
+          assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 77
+          assert not receipt.exists()
+          assert reconcile() == "verified"
+          first = receipt.read_bytes()
+          assert json.loads(first)["fact_id"] not in {row[1] for row in prior}
+          for _ in range(3):
+              assert reconcile() == "verified" and receipt.read_bytes() == first
+          assert len(lookup(label, payload)) == 1
+          for _, fact_id, text, query in prior:
+              assert any(item["provenance"]["fact_id"] == fact_id for item in lookup(query, text))
+          assert (store / "lineage.json").read_bytes() == lineage
+          assert (store / "receipts.json").read_bytes() == receipts
+          assert hashlib.sha256(artifact.read_bytes()).hexdigest() == checkpoint
+          print("PASS: absent write holds, interrupted native write reconciled, three replays, one native match, 20 prior records preserved")
+          PY
