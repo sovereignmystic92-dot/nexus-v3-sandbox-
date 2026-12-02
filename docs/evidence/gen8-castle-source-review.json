@@ -1,0 +1,24 @@
+{
+  "source": "3c48c067-daa4-812d-b706-ca2fbd2e6b09",
+  "ledger_commit": "bc1f67fb173f2d9a611f3a42d268fb7d122f78da",
+  "excerpt": "An empty castle controls nothing. It's whole radius depends on there being men inside it who can ride out. So, behind the grid of stone, there had to grow a second, invisible grid of wages, of food, of the clerks and carts and quarrymen and cooks that kept each point alive. And this scaffolding, the thing that looks, from a distance, like the boring bureaucracy of a well-run kingdom, was in fact a piece of technology invented to solve a single problem. The king cannot be everywhere at once. So, he builds a machine that can be. You can watch tha",
+  "candidates": [
+    {
+      "id": 5,
+      "disposition": "source-supported candidate",
+      "reason": "Recurring wages and logistics support operational infrastructure."
+    },
+    {
+      "id": 8,
+      "disposition": "bounded analogy",
+      "reason": "Fiscal capacity and maritime enforcement are distinct mechanisms of effective control."
+    },
+    {
+      "id": 13,
+      "disposition": "bounded analogy",
+      "reason": "Recurring resource requirements constrain implementation; not universal causal evidence."
+    }
+  ],
+  "accepted": false,
+  "limitations": "Rendered source excerpt only; raw revision digest and independent semantic review pending."
+}
