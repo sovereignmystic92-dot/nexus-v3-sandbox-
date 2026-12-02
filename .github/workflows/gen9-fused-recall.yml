@@ -1,0 +1,144 @@
+name: Gen9 fused scientific retrieval
+on:
+  pull_request:
+    branches: [pilot/372-retrieval-checkpoint]
+    paths: ['.github/workflows/gen9-fused-recall.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recall:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/gen8-dedicated-recovery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gen9-isolated-native
+          run-id: 46900996761
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Build pinned Gleann and provision embeddings
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/tevfik/gleann/cmd/gleann@f50d0e77072c730d0cf2b41714a0f4d001bf9b26
+          curl -fsSL https://ollama.com/install.sh -o "$RUNNER_TEMP/ollama-install.sh"
+          sh "$RUNNER_TEMP/ollama-install.sh"
+          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+            OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          OLLAMA_HOST=127.0.0.1:11434 timeout 600s ollama pull bge-m3
+      - name: Verify scientific and prior-domain recall
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          archive=(pathlib.Path(os.environ["RUNNER_TEMP"])/"gen9.zip").read_bytes()
+          assert hashlib.sha256(archive).hexdigest()=="cb56ae08c83113d7591c3ca218e18f5eefb493800dfd039f18b2368354f04855"
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert len(receipts)==20 and len({x[1] for x in receipts})==20
+              verify()
+              names={x[1]:x[0] for x in receipts}
+              query="Can entangled particles transmit a controllable message faster than light?"
+              root=pathlib.Path(cwd)
+              docs=root/"docs"; docs.mkdir()
+              home=root/"home"; (home/".gleann").mkdir(parents=True)
+              (home/".gleann/config.json").write_text(json.dumps({"embedding_provider":"ollama","embedding_model":"bge-m3","ollama_host":"http://127.0.0.1:11434","llm_provider":"ollama","rerank_enabled":False,"expand":False}))
+              env=dict(os.environ,HOME=str(home),GLEANN_REMOTE_ADDR="off")
+              for k in ("TOKEN","OLLAMA_API_KEY","OPENAI_API_KEY","ANTHROPIC_API_KEY","GEMINI_API_KEY"): env.pop(k,None)
+              gleann=os.environ["RUNNER_TEMP"]+"/pilot-bin/gleann"
+              for name,fid,fact,claim in receipts:
+                  (docs/(name+".txt")).write_text(fact)
+              subprocess.run([gleann,"index","build","oceans","--docs",str(docs)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=600)
+              def search(query):
+                  with subprocess.Popen([gleann,"mcp","--tools","full"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          def request(msg):
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: return
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("Gleann MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]:
+                                      if "error" in obj or obj.get("result",{}).get("isError"): raise RuntimeError("Gleann MCP request failed")
+                                      return obj["result"]
+                          request({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}})
+                          request({"jsonrpc":"2.0","method":"notifications/initialized"})
+                          return request({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gleann_search","arguments":{"index":"oceans","query":query,"top_k":5}}})
+                      finally: p.terminate()
+              def strings(obj):
+                  if isinstance(obj,str):
+                      yield obj
+                      try: decoded=json.loads(obj)
+                      except ValueError: return
+                      if isinstance(decoded,(dict,list)): yield from strings(decoded)
+                  elif isinstance(obj,dict):
+                      for v in obj.values(): yield from strings(v)
+                  elif isinstance(obj,list):
+                      for v in obj: yield from strings(v)
+              result=search(query)
+              # Provider may return all ranked hits in one text block.
+              def ordered_hits(result):
+                  ordered=[]
+                  for v in strings(result):
+                      positions=[]
+                      for name,fid,fact,claim in receipts:
+                          offsets=[v.find(x) for x in (fact,name+".txt") if x and x in v]
+                          if offsets: positions.append((min(offsets),name))
+                      for _,name in sorted(positions):
+                          if name not in ordered: ordered.append(name)
+                  return ordered
+              for question,expected in [
+                  (query,{"relativity.entanglement"}),
+                  ("When was special relativity formulated?",{"relativity.history"}),
+                  ("Why can formal authority fail without implementation capacity?",{"haiti.mandate-capacity","oceans.authority-control"}),
+                  ("How does the finite speed of light affect observation of distant events?",{"relativity.observation"})]:
+                  native=call("memory_search",query=question,explain=True,top_k=8)
+                  ids=[names.get(x["provenance"]["fact_id"],"unknown") for x in native["explained"]]
+                  semantic=ordered_hits(search(question))
+                  print("Native:",ids,"Gleann:",semantic)
+                  assert "unknown" not in ids and len(semantic)==5
+                  assert expected <= set(ids)|set(semantic)
+                  assert expected & set(semantic)
+              print("Gen9 bounded cross-domain retrieval passed")
+          PY
