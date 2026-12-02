@@ -1,0 +1,54 @@
+{
+  "artifact_id": 15615725827,
+  "run_id": 46898185439,
+  "archive_sha256": "95daf3f3538676d39f3556b9685ec095d19f4a718438f1ec88fd9852d00268a4",
+  "checkpoint_sha256": "9ae2254f1c1a935b2b3f0d6562d7ae109acf3c3755e59e950c604f780b9d1d19",
+  "verified_results": 39,
+  "unique_ids": 13,
+  "review": "supervised ChatGPT, nonblind",
+  "cases": [
+    {
+      "id": "KM-fresh",
+      "evidence": [
+        "haiti.mandate-capacity",
+        "oceans.authority-control",
+        "haiti.legitimacy-outcomes"
+      ],
+      "answer": "Yes, formal mandates do not guarantee implementation capacity. Legal recognition, public approval and outcomes are distinct. No actual personnel count is supplied.",
+      "excluded": [
+        "sophia"
+      ]
+    },
+    {
+      "id": "CSF-fresh",
+      "evidence": [
+        "castles.recurring-cost",
+        "castles.fiscal-support"
+      ],
+      "answer": "Recurring costs beyond construction require sustained fiscal support; the source links rents, tolls and taxes to institutional maintenance. Specific logistics and cost amounts are absent.",
+      "excluded": [
+        "greenland"
+      ]
+    },
+    {
+      "id": "AT-fresh",
+      "evidence": [
+        "oceans.exception-erosion",
+        "oceans.interdependence"
+      ],
+      "answer": "Repeated exceptions may weaken practical effectiveness without formal dissolution; actors can benefit from rules while challenging restrictions. No dated sequence or measured rate is supplied.",
+      "excluded": [
+        "castles.recurring-cost"
+      ]
+    }
+  ],
+  "synthesis": "Formal institutional existence is not sufficient evidence of continued effectiveness; proposed cross-domain hypothesis, not established causal law.",
+  "acceptance": "bounded supervised payload reasoning only",
+  "limitations": [
+    "All underlying claims independently unverified",
+    "No original transcript passages or event dates in payload",
+    "No independent grader",
+    "No graph edge promotion",
+    "Full transcript loop outstanding"
+  ]
+}
