@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - tools/shared_checkpoint.py
+      - tools/graymatter_archive_adapter.py
+      - tests/test_graymatter_archive_adapter_pilot.py
       - .github/workflows/shared-checkpoint-pilot.yml
 permissions:
   contents: read
@@ -57,3 +59,6 @@ jobs:
           reject(lambda: verify_checkpoint(x,q,m,record_payloads=b))
           print("Synthetic checkpoint and revision regression checks passed")
           PY
+
+      - name: Run GrayMatter adapter regression tests
+        run: python3 tests/test_graymatter_archive_adapter_pilot.py -v
