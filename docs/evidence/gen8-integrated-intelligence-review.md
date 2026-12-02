@@ -1,0 +1,7 @@
+# Memory Forge Gen 8 — bounded integrated intelligence review
+
+Source evidence: Notion Oceans 4268c067-daa4-8198-9c42-c6cf616a2080; Haiti 4088c067-daa4-813b-b1f0-e1f1993120fb. Pinned implementation 6616e4e7f5d7143c3b1af30536d1a822e0359b63. Oceans workflow blob 45f66ade00fff8d0f0995221980740128aa78355; Haiti blob 2aee0b69d58139c6ea78ba9152142076f276dd98; synthesis blob e9895b214b4f9a56457550bfb23b21f17fa1a733.
+
+Knowledge Mastery: formal authority and implementation capacity are distinct across both sources. CSF: resources, enforcement and legitimacy are distinct variables; causal magnitude is not established. Adaptive Timeline: Haiti transcript reports successor mission in October 2025 and subsequent implementation shortfall; Oceans transcript reports a February 2026 mining application outside collective authorization. These are source-reported event dates, not ingestion dates; no causal link between the events is asserted. Memory Forge: committed ledger bc1f67fb173f2d9a611f3a42d268fb7d122f78da contains 43 candidates, zero accepted; structural reconstruction passed, native retrieval not rerun in this review.
+
+Disposition: bounded chat-mediated integrated reasoning demonstration, not hosted end-to-end acceptance. Full raw source digest recomputation, independent semantic review, graph digest verification and actual integrated runtime execution remain open. No production promotion.

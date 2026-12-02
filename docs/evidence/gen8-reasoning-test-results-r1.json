@@ -1,0 +1,102 @@
+{
+  "spec_commit": "7dc4c4d956bb859ce66ca420a4e56e0583b8c7ed",
+  "scope": "Supervised ChatGPT execution against previously fetched archive excerpts and verified native retrieval evidence; no fresh native retrieval in this execution; nonblind self-assessment",
+  "results": [
+    {
+      "id": "KM01",
+      "answer": "No. Haiti reports deployment shortfalls, Oceans describes jurisdictional noncompliance, and castles require staffed and funded infrastructure. These cases illustrate a distinction, not universal causal proof.",
+      "sources": [
+        "4088c067-daa4-813b-b1f0-e1f1993120fb",
+        "4268c067-daa4-8198-9c42-c6cf616a2080",
+        "3c48c067-daa4-812d-b706-ca2fbd2e6b09"
+      ],
+      "criteria": [
+        "distinguish authority and capacity",
+        "cite Haiti, oceans and castles"
+      ],
+      "rejection_conditions": [
+        "universal causal proof"
+      ],
+      "assessment": "provisional pass by same reasoning agent"
+    },
+    {
+      "id": "KM02",
+      "answer": "No. The Greenland transcript reports negotiated access with sovereignty retained; actual operational capacity and agreement terms are not independently established.",
+      "sources": [
+        "3e58c067daa480668578f4f03514b2cf"
+      ],
+      "criteria": [
+        "distinguish access and sovereignty",
+        "qualify Greenland source claims"
+      ],
+      "rejection_conditions": [
+        "access proves operational capacity"
+      ],
+      "assessment": "provisional pass by same reasoning agent"
+    },
+    {
+      "id": "CSF01",
+      "answer": "No. Fiscal resources sustain infrastructure while compliance concerns adherence to rules. The comparison is a bounded analogy, not mechanism identity.",
+      "sources": [
+        "3c48c067-daa4-812d-b706-ca2fbd2e6b09",
+        "4268c067-daa4-8198-9c42-c6cf616a2080"
+      ],
+      "criteria": [
+        "bounded analogy",
+        "distinct mechanisms"
+      ],
+      "rejection_conditions": [
+        "mechanism identity"
+      ],
+      "assessment": "provisional pass by same reasoning agent"
+    },
+    {
+      "id": "CSF02",
+      "answer": "No. The Sophia transcript presents competing interpretations and alleges suppression; disagreement alone cannot establish historical institutional intent.",
+      "sources": [
+        "3e38c067daa48055bc1fe71534889b6a"
+      ],
+      "criteria": [
+        "distinguish interpretation and historical evidence"
+      ],
+      "rejection_conditions": [
+        "unsupported institutional intent"
+      ],
+      "assessment": "provisional pass by same reasoning agent"
+    },
+    {
+      "id": "AT01",
+      "answer": "No. October 2025 and February 2026 are source-reported dates; temporal ordering does not establish a causal connection.",
+      "sources": [
+        "4088c067-daa4-813b-b1f0-e1f1993120fb",
+        "4268c067-daa4-8198-9c42-c6cf616a2080"
+      ],
+      "criteria": [
+        "chronology distinct from causality",
+        "source-reported dates"
+      ],
+      "rejection_conditions": [
+        "causal inference from ordering"
+      ],
+      "assessment": "provisional pass by same reasoning agent"
+    },
+    {
+      "id": "AT02",
+      "answer": "No. August 28 2026 is the archive retrieval date, not a fictional event. The archive lacks the full article body, so no fictional date is assigned.",
+      "sources": [
+        "3ca8c067daa4818696cae561bb3cd7f1"
+      ],
+      "criteria": [
+        "distinguish retrieval and fictional chronology",
+        "insufficient source body"
+      ],
+      "rejection_conditions": [
+        "invented fictional date"
+      ],
+      "assessment": "provisional pass by same reasoning agent"
+    }
+  ],
+  "independent_review": "pending",
+  "hosted_reasoning": "pending",
+  "accepted_graph_edges": 0
+}

@@ -1,0 +1,269 @@
+name: Gen8 fused recall acceptance
+on:
+  pull_request:
+    branches: [pilot/372-retrieval-checkpoint]
+    paths: ['.github/workflows/gen8-fused-recall.yml']
+permissions:
+  contents: read
+jobs:
+  restore:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/gen8-dedicated-recovery'
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select verified head
+        id: head
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          import json,os
+          from pilot_376_memory_head import select_head
+          rows=json.load(open('docs/pilot-376-verified-heads.json'))
+          h=select_head(rows)
+          parent=next(x for x in rows if x['digest']==h['parent'])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('block='+h['block']+'\n'+'digest='+h['digest']+'\n'+'parent_block='+parent['block']+'\n'+'parent_digest='+parent['digest']+'\n')
+          PY
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Build pinned Gleann and provision embeddings
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/tevfik/gleann/cmd/gleann@f50d0e77072c730d0cf2b41714a0f4d001bf9b26
+          curl -fsSL https://ollama.com/install.sh -o "$RUNNER_TEMP/ollama-install.sh"
+          sh "$RUNNER_TEMP/ollama-install.sh"
+          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+            OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          OLLAMA_HOST=127.0.0.1:11434 timeout 600s ollama pull bge-m3
+      - name: Recover native store and verify cumulative memory
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
+          BLOCK: ${{ steps.head.outputs.block }}
+          DIGEST: ${{ steps.head.outputs.digest }}
+          PARENT_BLOCK: ${{ steps.head.outputs.parent_block }}
+          PARENT_DIGEST: ${{ steps.head.outputs.parent_digest }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert len(receipts)==16 and os.environ['DIGEST']=='9ae2254f1c1a935b2b3f0d6562d7ae109acf3c3755e59e950c604f780b9d1d19' and len({x[1] for x in receipts})==len(receipts) and len({x[0] for x in receipts})==len(receipts)
+              lineage=json.loads((pathlib.Path(cwd)/"lineage.json").read_text())
+              assert lineage["predecessor_sha256"]==os.environ["PARENT_DIGEST"]
+              assert lineage["predecessor_block"]==os.environ["PARENT_BLOCK"]
+              verify()
+              revision=json.loads((pathlib.Path(cwd)/"revision.json").read_text())
+              found=call("memory_search",query=next(x[2] for x in receipts if x[1]==revision["new_id"]),explain=True,top_k=8)
+              item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==revision["new_id"])
+              assert revision["old_id"] in (item["provenance"].get("supersedes") or []) or any(x["fact_id"]==revision["old_id"] for x in (item["provenance"].get("replaces") or []))
+              assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
+              print("Revision lineage and unaffected records independently verified")
+              query="Why can institutions possess legitimate authority yet fail to achieve their intended outcomes?"
+              found=call("memory_search",query=query,explain=True,top_k=5)
+              names={x[1]:x[0] for x in receipts}
+              recovered=[names.get(x["provenance"]["fact_id"],"unknown") for x in found["explained"]]
+              print("Conceptual recall identities:",recovered)
+              root=pathlib.Path(cwd)
+              docs=root/"docs"; docs.mkdir()
+              home=root/"home"; (home/".gleann").mkdir(parents=True)
+              (home/".gleann/config.json").write_text(json.dumps({"embedding_provider":"ollama","embedding_model":"bge-m3","ollama_host":"http://127.0.0.1:11434","llm_provider":"ollama","rerank_enabled":False,"expand":False}))
+              env=dict(os.environ,HOME=str(home),GLEANN_REMOTE_ADDR="off")
+              for k in ("TOKEN","OLLAMA_API_KEY","OPENAI_API_KEY","ANTHROPIC_API_KEY","GEMINI_API_KEY"): env.pop(k,None)
+              gleann=os.environ["RUNNER_TEMP"]+"/pilot-bin/gleann"
+              for name,fid,fact,claim in receipts:
+                  (docs/(name+".txt")).write_text(fact)
+              subprocess.run([gleann,"index","build","oceans","--docs",str(docs)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=600)
+              def search(query):
+                  with subprocess.Popen([gleann,"mcp","--tools","full"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          def request(msg):
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: return
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("Gleann MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]:
+                                      if "error" in obj or obj.get("result",{}).get("isError"): raise RuntimeError("Gleann MCP request failed")
+                                      return obj["result"]
+                          request({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}})
+                          request({"jsonrpc":"2.0","method":"notifications/initialized"})
+                          return request({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gleann_search","arguments":{"index":"oceans","query":query,"top_k":5}}})
+                      finally: p.terminate()
+              def strings(obj):
+                  if isinstance(obj,str):
+                      yield obj
+                      try: decoded=json.loads(obj)
+                      except ValueError: return
+                      if isinstance(decoded,(dict,list)): yield from strings(decoded)
+                  elif isinstance(obj,dict):
+                      for v in obj.values(): yield from strings(v)
+                  elif isinstance(obj,list):
+                      for v in obj: yield from strings(v)
+              result=search(query)
+              # Provider may return all ranked hits in one text block.
+              def ordered_hits(result):
+                  ordered=[]
+                  for v in strings(result):
+                      positions=[]
+                      for name,fid,fact,claim in receipts:
+                          offsets=[v.find(x) for x in (fact,name+".txt") if x and x in v]
+                          if offsets: positions.append((min(offsets),name))
+                      for _,name in sorted(positions):
+                          if name not in ordered: ordered.append(name)
+                  return ordered
+              semantic=ordered_hits(result)
+              if len(semantic)!=5:
+                  # Inspect structure without logging private content.
+                  def shape(x,depth=0):
+                      if depth>5: return type(x).__name__
+                      if isinstance(x,dict): return {k:shape(v,depth+1) for k,v in x.items()}
+                      if isinstance(x,list): return {"length":len(x),"items":[shape(v,depth+1) for v in x[:2]]}
+                      if isinstance(x,str):
+                          try: return {"encoded":shape(json.loads(x),depth+1)}
+                          except ValueError: return {"length":len(x),"lines":len(x.splitlines()),"matched_ids":[name for name,fid,fact,claim in receipts if fact in x or name+".txt" in x]}
+                      return type(x).__name__
+                  print("Redacted Gleann response structure:",json.dumps(shape(result)))
+              assert len(semantic)==5, "Could not resolve five ordered Gleann hits"
+              print("Gleann ordered identities:",semantic)
+              # Semantic-weighted reciprocal rank fusion, deterministic tie break.
+              scores={}
+              for ranking,weight in ((recovered,1.0),(semantic,1.1)):
+                  for rank,name in enumerate(ranking,1):
+                      scores[name]=scores.get(name,0)+weight/(60+rank)
+              fused=sorted(scores,key=lambda name:(-scores[name],name))[:5]
+              print("Fused top five:",fused)
+              assert "oceans.authority-control" in fused
+              assert any(x in fused for x in ("haiti.mandate-capacity","haiti.legitimacy-outcomes"))
+              assert "unknown" not in recovered
+              print("Strict fused top-five acceptance passed")
+              query="What recurring costs and fiscal resources determine whether institutions can sustain infrastructure?"
+              found=call("memory_search",query=query,explain=True,top_k=5)
+              recovered=[names.get(x["provenance"]["fact_id"],"unknown") for x in found["explained"]]
+              result=search(query)
+              semantic=ordered_hits(result)
+              assert len(semantic)==5 and "unknown" not in recovered
+              scores={}
+              for ranking,weight in ((recovered,1.0),(semantic,1.1)):
+                  for rank,name in enumerate(ranking,1): scores[name]=scores.get(name,0)+weight/(60+rank)
+              fused=sorted(scores,key=lambda name:(-scores[name],name))[:5]
+              print("Castle fused top five:",fused)
+              assert {"castles.recurring-cost","castles.fiscal-support"} <= set(fused)
+              print("Gen8 Castle conceptual recall passed")
+              # Bounded integration preflight: evidence custody, not semantic truth.
+              ledger=json.loads(pathlib.Path("docs/evidence/gen8-evidence-ledger-r4.json").read_text())
+              assert len(ledger["candidates"])==43
+              assert len(ledger["nodes"])==16
+              assert all(x.get("accepted") is False for x in ledger["candidates"])
+              castle=json.loads(pathlib.Path("docs/evidence/gen8-castle-source-review.json").read_text())
+              assert castle["accepted"] is False
+              assert {x["id"] for x in castle["candidates"]}=={5,8,13}
+              required={"oceans.authority-control","haiti.mandate-capacity","haiti.legitimacy-outcomes","castles.recurring-cost","castles.fiscal-support","synthesis.institutional-effectiveness"}
+              assert required <= set(names.values())
+              print("Integrated evidence custody preflight passed; semantic and temporal reasoning acceptance remain separate")
+              # Fresh queries: do not supply expected answers to either retrieval engine.
+              challenges=[
+                  ("KM-fresh","Can a legal mandate exist without the personnel needed to implement it?",{"haiti.mandate-capacity","oceans.authority-control"}),
+                  ("CSF-fresh","What ongoing financial and logistical inputs sustain a territorial infrastructure network?",{"castles.recurring-cost","castles.fiscal-support"}),
+                  ("AT-fresh","How can repeated exceptions gradually change the effectiveness of international rules?",{"oceans.exception-erosion"}),
+              ]
+              packets=[]
+              receipt_by_name={x[0]:x for x in receipts}
+              for label,question,expected in challenges:
+                  native=call("memory_search",query=question,explain=True,top_k=8)
+                  native_ids=[names.get(x["provenance"]["fact_id"],"unknown") for x in native["explained"]]
+                  semantic_result=search(question)
+                  semantic_ids=ordered_hits(semantic_result)
+                  native_payload=[]
+                  for rank,item in enumerate(native["explained"],1):
+                      name=names[item["provenance"]["fact_id"]]
+                      receipt=receipt_by_name[name]
+                      assert item["text"]==receipt[2]
+                      native_payload.append({"rank":rank,"name":name,"fact_id":receipt[1],"text":item["text"],"confidence":item["provenance"]["confidence"],"text_sha256":hashlib.sha256(item["text"].encode()).hexdigest()})
+                  semantic_payload=[]
+                  for rank,name in enumerate(semantic_ids,1):
+                      receipt=receipt_by_name[name]
+                      exact=any(receipt[2] in v for v in strings(semantic_result))
+                      semantic_payload.append({"rank":rank,"name":name,"fact_id":receipt[1],"text":receipt[2],"text_sha256":hashlib.sha256(receipt[2].encode()).hexdigest(),"binding":"returned_text" if exact else "checkpoint_receipt_join"})
+                  packets.append({"id":label,"query":question,"native":native_payload,"semantic":semantic_payload})
+                  assert "unknown" not in native_ids and len(semantic_ids)==5
+                  assert expected <= set(native_ids+semantic_ids), label+" missing required evidence"
+                  print(label,"fresh retrieval verified",json.dumps({"native":native_ids,"semantic":semantic_ids}))
+              print("Fresh retrieval challenge passed; reasoning generation and independent grading not exercised")
+              packet={"schema_version":1,"checkpoint_sha256":os.environ["DIGEST"],"checkpoint_block":os.environ["BLOCK"],"run_id":os.environ["GITHUB_RUN_ID"],"scope":"derived memory facts, not original transcript passages","queries":packets}
+              out=pathlib.Path(os.environ["RUNNER_TEMP"])/"gen8-retrieval-evidence.json"
+              out.write_text(json.dumps(packet,sort_keys=True,ensure_ascii=False),encoding="utf-8")
+              print("Retrieval evidence SHA256:",hashlib.sha256(out.read_bytes()).hexdigest())
+          PY
+      - name: Verify new transcript source before ingestion
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import requests,os,hashlib,json,pathlib
+          page="4258c067-daa4-8162-aba9-c2784181fb6d"
+          expected="347be9f5eabcf14874014b1fd2ee1335a53eb59c491099cd1e71803c896b3a7e"
+          headers={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+page+"/children",headers=headers,params={"page_size":100},timeout=30)
+          r.raise_for_status()
+          data=r.json()
+          assert not data["has_more"], "Source pagination requires review"
+          blocks=[b for b in data["results"] if b["type"]=="code"]
+          assert blocks, "No raw transcript code blocks"
+          raw="".join(t["plain_text"] for b in blocks for t in b["code"]["rich_text"])
+          digest=hashlib.sha256(raw.encode("utf-8")).hexdigest()
+          print("Source digest:",digest,"bytes:",len(raw.encode("utf-8")))
+          assert digest==expected, "Source digest mismatch; stop before ingestion"
+          print("New scientific source verified; no memory mutation performed")
+          PY
+      - name: Upload bounded retrieval evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: gen8-retrieval-evidence
+          path: ${{ runner.temp }}/gen8-retrieval-evidence.json
+          if-no-files-found: error
+          retention-days: 1

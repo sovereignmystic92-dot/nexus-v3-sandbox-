@@ -1,0 +1,54 @@
+{
+  "source_page": "4258c067-daa4-8162-aba9-c2784181fb6d",
+  "expected_source_sha256": "347be9f5eabcf14874014b1fd2ee1335a53eb59c491099cd1e71803c896b3a7e",
+  "status": "prepared_not_authorized_for_dispatch_by_this_manifest",
+  "offset_basis": "rendered Notion transcript; exact raw offsets and digest require hosted verification",
+  "candidates": [
+    {
+      "id": "relativity.invariance",
+      "claim": "In special relativity, inertial observers measure the same vacuum light speed.",
+      "basis": "source_reported",
+      "rendered_offset_utf16": 940,
+      "excerpt": "Time a flash of light in empty [music] space",
+      "confidence": "unverified"
+    },
+    {
+      "id": "relativity.history",
+      "claim": "The source places Einstein's special-relativity formulation in 1905.",
+      "event_year": 1905,
+      "basis": "source_reported",
+      "rendered_offset_utf16": 2481,
+      "excerpt": "Einstein's answer to Newton and Maxwell's standoff was a bet made in 1905.",
+      "confidence": "unverified"
+    },
+    {
+      "id": "relativity.entanglement",
+      "claim": "Entanglement correlations do not enable controllable faster-than-light messaging.",
+      "basis": "source_reported",
+      "rendered_offset_utf16": 13880,
+      "excerpt": "The match can't carry your message",
+      "confidence": "unverified"
+    },
+    {
+      "id": "relativity.observation",
+      "claim": "Reception of light from distant events occurs after emission.",
+      "basis": "source_reported",
+      "rendered_offset_utf16": 14717,
+      "excerpt": "What you see happened before you saw it.",
+      "confidence": "unverified"
+    }
+  ],
+  "acceptance": {
+    "preserve_gen8": true,
+    "isolated_successor": true,
+    "verify_source_before_write": true,
+    "independent_recovery": true,
+    "negative_control": "No inference that entanglement enables superluminal communication",
+    "temporal_control": "Distinguish historical event year from observation and ingestion time"
+  },
+  "limitations": [
+    "Not exhaustive extraction",
+    "No independent source validation",
+    "No provider mutation or graph promotion"
+  ]
+}

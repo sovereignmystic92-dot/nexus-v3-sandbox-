@@ -1,0 +1,127 @@
+name: Gen9 isolated durable archival
+on:
+  pull_request:
+    branches: [pilot/372-retrieval-checkpoint]
+    paths: ['.github/workflows/gen9-durable-archive.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: gen9-exact-archive
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'pilot/gen8-dedicated-recovery'
+    runs-on: ubuntu-latest
+    outputs:
+      block: ${{ steps.archive.outputs.block }}
+      digest: ${{ steps.archive.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gen9-isolated-native
+          run-id: 46900996761
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - name: Reconcile and preserve exact checkpoint
+        id: archive
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,pathlib
+          z=pathlib.Path(os.environ["RUNNER_TEMP"])/"gen9.zip"
+          digest="cb56ae08c83113d7591c3ca218e18f5eefb493800dfd039f18b2368354f04855"
+          assert hashlib.sha256(z.read_bytes()).hexdigest()==digest
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          base="https://api.notion.com/v1/"
+          page="42a8c067-daa4-813e-bcdb-cfddedddbbc7"
+          def check(r):
+              r.raise_for_status()
+              return r.json()
+          listing=check(requests.get(base+"blocks/"+page+"/children",headers=h,timeout=30))
+          assert not listing["has_more"]
+          blocks=listing["results"]
+          if blocks:
+              assert len(blocks)==1 and blocks[0]["type"]=="file"
+              b=blocks[0]
+              r=requests.get(b["file"]["file"]["url"],timeout=60)
+              r.raise_for_status()
+              assert hashlib.sha256(r.content).hexdigest()==digest
+              print("Existing exact checkpoint reconciled; no upload")
+          else:
+              filename="gen9-native-checkpoint.zip"
+              u=check(requests.post(base+"file_uploads",headers=h,json={"filename":filename,"content_type":"application/zip"},timeout=30))
+              with z.open("rb") as f:
+                  check(requests.post(base+"file_uploads/"+u["id"]+"/send",headers=h,files={"file":(filename,f,"application/zip")},timeout=60))
+              b=check(requests.patch(base+"blocks/"+page+"/children",headers=h,json={"children":[{"type":"file","file":{"type":"file_upload","file_upload":{"id":u["id"]}}}]},timeout=30))["results"][0]
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write("block="+b["id"]+"\ndigest="+digest+"\n")
+          PY
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Recover native store and verify cumulative memory
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+          BLOCK: ${{ needs.publish.outputs.block }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert len(receipts)==20 and len({x[0] for x in receipts})==20 and len({x[1] for x in receipts})==20
+              assert {x[0] for x in receipts} >= {'castles.recurring-cost','castles.fiscal-support'}
+              lineage=json.loads((pathlib.Path(cwd)/"lineage.json").read_text())
+              assert lineage["predecessor_sha256"]=="9ae2254f1c1a935b2b3f0d6562d7ae109acf3c3755e59e950c604f780b9d1d19"
+              assert lineage["predecessor_block"]=="4298c067-daa4-81bd-8e77-f7d1dff23f8e"
+              verify()
+              revision=json.loads((pathlib.Path(cwd)/"revision.json").read_text())
+              found=call("memory_search",query=next(x[2] for x in receipts if x[1]==revision["new_id"]),explain=True,top_k=8)
+              item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==revision["new_id"])
+              assert revision["old_id"] in (item["provenance"].get("supersedes") or []) or any(x["fact_id"]==revision["old_id"] for x in (item["provenance"].get("replaces") or []))
+              assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
+              print("Gen9 successor and prior revision independently verified")
+          PY

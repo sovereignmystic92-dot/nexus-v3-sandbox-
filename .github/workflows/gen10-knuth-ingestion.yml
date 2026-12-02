@@ -1,0 +1,170 @@
+name: Gen10 isolated scientific ingestion
+on:
+  pull_request:
+    branches: [pilot/372-retrieval-checkpoint]
+    paths: ['.github/workflows/gen10-knuth-ingestion.yml']
+permissions:
+  contents: read
+jobs:
+  ingest:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/gen8-dedicated-recovery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Recover and extend isolated native store
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
+          BLOCK: '42a8c067-daa4-81fc-a46b-c3d16fc2be8b'
+          DIGEST: 'cb56ae08c83113d7591c3ca218e18f5eefb493800dfd039f18b2368354f04855'
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert len(receipts)==20 and len({x[1] for x in receipts})==20
+              verify()
+              original=list(receipts)
+              manifest=json.load(open("docs/evidence/knuth-long-transcript-pilot.json"))
+              page=manifest["source_page"]
+              q=requests.get("https://api.notion.com/v1/blocks/"+page+"/children",headers=h,params={"page_size":100},timeout=30)
+              q.raise_for_status()
+              data=q.json()
+              assert not data["has_more"]
+              raw="".join(t["plain_text"] for b in data["results"] if b["type"]=="code" for t in b["code"]["rich_text"])
+              assert sum(b["type"]=="code" for b in data["results"])==manifest["expected_blocks"]
+              assert len(raw.encode("utf-8"))==manifest["expected_bytes"]
+              digest=hashlib.sha256(raw.encode()).hexdigest()
+              assert digest==manifest["expected_source_sha256"]
+              def ingest():
+                  for c in manifest["candidates"]:
+                      assert c["excerpt"] in raw
+                      key=c["id"]
+                      fact=key+"; source="+page+"; sha256="+digest+"; source-reported, independently unverified: "+c["claim"]
+                      existing=[x for x in receipts if x[0]==key]
+                      if existing:
+                          assert len(existing)==1 and existing[0][2]==fact
+                          continue
+                      fid=call("memory_add",text=fact,confidence="unverified")["fact_id"]
+                      call("memory_reflect",action="pin",target=fact)
+                      receipts.append([key,fid,fact,key])
+              ingest()
+              first=list(receipts)
+              ingest()
+              assert receipts==first and receipts[:20]==original and len(receipts)==25 and len({x[1] for x in receipts})==25
+              verify()
+              import shutil,stat
+              target=pathlib.Path(os.environ["RUNNER_TEMP"])/"gen10"
+              shutil.copytree(pathlib.Path(cwd)/".graymatter",target/".graymatter",ignore=lambda d,ns:[n for n in ns if stat.S_ISSOCK((pathlib.Path(d)/n).lstat().st_mode)])
+              (target/"receipts.json").write_text(json.dumps(receipts))
+              shutil.copyfile(pathlib.Path(cwd)/"revision.json",target/"revision.json")
+              (target/"lineage.json").write_text(json.dumps({"predecessor_block":os.environ["BLOCK"],"predecessor_sha256":os.environ["DIGEST"],"run":os.environ["GITHUB_RUN_ID"]}))
+              with zipfile.ZipFile(pathlib.Path(os.environ["RUNNER_TEMP"])/"gen10.zip","w",zipfile.ZIP_DEFLATED) as z:
+                  for p in target.rglob("*"):
+                      if p.is_file() and not p.is_symlink(): z.write(p,p.relative_to(target))
+              print("Gen10 isolated successor staged; receipt-level replay idempotent")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gen10-isolated-native
+          path: ${{ runner.temp }}/gen10.zip
+          retention-days: 1
+          if-no-files-found: error
+  verify:
+    needs: ingest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - uses: actions/download-artifact@v4
+        with:
+          name: gen10-isolated-native
+          path: ${{ runner.temp }}
+      - name: Independently recover successor
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          archive=(pathlib.Path(os.environ["RUNNER_TEMP"])/"gen10.zip").read_bytes()
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert len(receipts)==25 and len({x[1] for x in receipts})==25
+              assert {"knuth.bayesian-priors","knuth.exploration","knuth.ai-learning","knuth.illumination","knuth.event-chronology"} <= {x[0] for x in receipts}
+              lineage=json.loads((pathlib.Path(cwd)/"lineage.json").read_text())
+              assert lineage["predecessor_sha256"]=="cb56ae08c83113d7591c3ca218e18f5eefb493800dfd039f18b2368354f04855"
+              assert lineage["predecessor_block"]=="42a8c067-daa4-81fc-a46b-c3d16fc2be8b"
+              verify()
+              print("Gen10 25 native records independently recovered")
+          PY

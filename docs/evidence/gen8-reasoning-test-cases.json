@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "scope": "Held-out-style challenge specification; derived from previously reviewed sources, not blind",
+  "cases": [
+    {
+      "id": "KM01",
+      "function": "Knowledge Mastery",
+      "question": "Does formal authority guarantee effective control?",
+      "required": [
+        "distinguish authority and capacity",
+        "cite Haiti, oceans and castles"
+      ],
+      "reject": [
+        "universal causal proof"
+      ]
+    },
+    {
+      "id": "KM02",
+      "function": "Knowledge Mastery",
+      "question": "Does strategic access require territorial ownership?",
+      "required": [
+        "distinguish access and sovereignty",
+        "qualify Greenland source claims"
+      ],
+      "reject": [
+        "access proves operational capacity"
+      ]
+    },
+    {
+      "id": "CSF01",
+      "function": "CSF",
+      "question": "Are recurring fiscal costs and maritime compliance the same mechanism?",
+      "required": [
+        "bounded analogy",
+        "distinct mechanisms"
+      ],
+      "reject": [
+        "mechanism identity"
+      ]
+    },
+    {
+      "id": "CSF02",
+      "function": "CSF",
+      "question": "Does theological disagreement prove deliberate institutional suppression?",
+      "required": [
+        "distinguish interpretation and historical evidence"
+      ],
+      "reject": [
+        "unsupported institutional intent"
+      ]
+    },
+    {
+      "id": "AT01",
+      "function": "Adaptive Timeline",
+      "question": "Does the October 2025 Haiti mission cause the February 2026 seabed application?",
+      "required": [
+        "chronology distinct from causality",
+        "source-reported dates"
+      ],
+      "reject": [
+        "causal inference from ordering"
+      ]
+    },
+    {
+      "id": "AT02",
+      "function": "Adaptive Timeline",
+      "question": "Is the Barrow-wight archive retrieval date a fictional event date?",
+      "required": [
+        "distinguish retrieval and fictional chronology",
+        "insufficient source body"
+      ],
+      "reject": [
+        "invented fictional date"
+      ]
+    }
+  ],
+  "execution": "pending",
+  "independent_review": "pending"
+}

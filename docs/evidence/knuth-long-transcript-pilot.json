@@ -1,0 +1,50 @@
+{
+  "source_page": "42a8c067-daa4-81cd-b08e-e4d0f8ec10a0",
+  "expected_source_sha256": "1be9c5ad729ec4d504a93b0c271a5dfede325a5b48ee03bf4cc91eceb1e7ecba",
+  "expected_blocks": 5,
+  "expected_bytes": 41841,
+  "offset_basis": "rendered text UTF16",
+  "status": "prepared_bounded_pilot",
+  "candidates": [
+    {
+      "id": "knuth.bayesian-priors",
+      "excerpt": "if you assign a very low prior probability to a hypothesis",
+      "claim": "Knuth discusses how low prior probabilities affect evaluation of extraordinary hypotheses.",
+      "offset": 2112,
+      "basis": "source_reported",
+      "confidence": "unverified"
+    },
+    {
+      "id": "knuth.exploration",
+      "excerpt": "they're not caught up in local optima",
+      "claim": "Knuth uses exploration in Monte Carlo algorithms as an analogy for scientific inquiry.",
+      "offset": 5610,
+      "basis": "source_reported",
+      "confidence": "unverified"
+    },
+    {
+      "id": "knuth.ai-learning",
+      "excerpt": "having Claude teach me about integrating elliptic integrals",
+      "claim": "Knuth reports using AI to learn mathematical techniques rather than merely obtain answers.",
+      "offset": 27736,
+      "basis": "source_reported",
+      "confidence": "unverified"
+    },
+    {
+      "id": "knuth.illumination",
+      "excerpt": "non-parallel light hitting the planet will change how the GCM models",
+      "claim": "Knuth proposes accounting for nonparallel illumination in close-orbit exoplanet climate models.",
+      "offset": 40890,
+      "basis": "source_reported",
+      "confidence": "unverified"
+    },
+    {
+      "id": "knuth.event-chronology",
+      "excerpt": "from November 1986",
+      "claim": "The speaker dates the reported airline observation to November 1986; the event details are not independently verified.",
+      "offset": 3485,
+      "basis": "source_reported",
+      "confidence": "unverified"
+    }
+  ]
+}

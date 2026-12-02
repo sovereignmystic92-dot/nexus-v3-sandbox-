@@ -1,0 +1,57 @@
+{
+  "run": 46895842956,
+  "job": 143511862734,
+  "commit": "671ed18f9542ed5d8427c39663050c9c8e898ce4",
+  "scope": "Chat-mediated reasoning using actual hosted retrieval identities and previously inspected source passages; not automated reasoning",
+  "cases": [
+    {
+      "id": "KM-fresh",
+      "native_first": "haiti.mandate-capacity",
+      "semantic_first": "haiti.mandate-capacity",
+      "evidence": [
+        "haiti.mandate-capacity",
+        "oceans.authority-control"
+      ],
+      "answer": "A mandate can exist despite inadequate deployment; jurisdiction and enforcement are distinct. Neither case proves all mandates ineffective.",
+      "excluded": [
+        "sophia"
+      ],
+      "reason": "Interpretive authority is not evidence of deployment."
+    },
+    {
+      "id": "CSF-fresh",
+      "native_first": "castles.recurring-cost",
+      "semantic_first": "castles.recurring-cost",
+      "evidence": [
+        "castles.recurring-cost",
+        "castles.fiscal-support"
+      ],
+      "answer": "Recurring wages, food and administrative logistics sustain staffed infrastructure. Construction alone is insufficient.",
+      "excluded": [
+        "greenland"
+      ],
+      "reason": "Access agreements do not establish medieval operating costs."
+    },
+    {
+      "id": "AT-fresh",
+      "native_first": "oceans.exception-erosion",
+      "semantic_first": "oceans.exception-erosion",
+      "evidence": [
+        "oceans.exception-erosion",
+        "oceans.interdependence"
+      ],
+      "answer": "Repeated exceptions may weaken expectations of compliance over time; this is a source-derived proposed mechanism, not a measured trend or inevitable outcome.",
+      "excluded": [
+        "castles.recurring-cost"
+      ],
+      "reason": "Recurring expenditure is not temporal evidence of rule erosion."
+    }
+  ],
+  "limitations": [
+    "No fresh passage payload exported by hosted run",
+    "Same agent generated and assessed responses",
+    "No independent semantic grading",
+    "No accepted graph edges promoted"
+  ],
+  "next": "Export actual retrieved passage payloads with provenance and evaluate separately; full transcript loop remains required"
+}

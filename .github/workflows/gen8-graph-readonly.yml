@@ -1,0 +1,141 @@
+name: Gen8 read-only graph acceptance
+on:
+  pull_request:
+    branches: [pilot/372-retrieval-checkpoint]
+    paths: ['.github/workflows/gen8-graph-readonly.yml']
+permissions:
+  contents: read
+concurrency:
+  group: gen8-graph-readonly
+  cancel-in-progress: false
+jobs:
+  extend:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/gen8-dedicated-recovery'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Select verified head
+        id: head
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          import json,os
+          from pilot_376_memory_head import select_head
+          h=select_head(json.load(open('docs/pilot-376-verified-heads.json')))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('block='+h['block']+'\n'+'digest='+h['digest']+'\n')
+          PY
+      - name: Recover native store and verify cumulative memory
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
+          BLOCK: ${{ steps.head.outputs.block }}
+          DIGEST: ${{ steps.head.outputs.digest }}
+        run: |
+          PYTHONPATH="$GITHUB_WORKSPACE/tools" python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert os.environ["DIGEST"]=="9ae2254f1c1a935b2b3f0d6562d7ae109acf3c3755e59e950c604f780b9d1d19"
+              assert len(receipts)==16 and len({r[0] for r in receipts})==16
+              verify()
+              from pilot_376_relationships import build, validate, traverse
+              ids={r[0]:r[1] for r in receipts}
+              proposals=[
+                  {"from":ids["greenland"],"to":ids["sophia"],"relation":"conceptual_comparison","rationale":"Analytical comparison of authority over access and authority over interpretation; not a causal or historical connection."},
+                  {"from":ids["sophia"],"to":ids["barrow"],"relation":"interpretive_boundary","rationale":"Compare theological interpretation with fictional canon and adaptation boundaries without conflating their evidence standards."}
+              ]
+              proposals += [
+                  {"from":ids["oceans.authority-control"],"to":ids["haiti.mandate-capacity"],"relation":"conceptual_comparison","rationale":"Both source-derived claims distinguish formal authority from practical capacity; no causal link asserted."},
+                  {"from":ids["haiti.mandate-capacity"],"to":ids["castles.fiscal-support"],"relation":"conceptual_comparison","rationale":"Compare implementation capacity with fiscal support for institutions; not a claim of historical causation."},
+                  {"from":ids["castles.fiscal-support"],"to":ids["castles.recurring-cost"],"relation":"conceptual_comparison","rationale":"Compare recurring infrastructure costs with the source's fiscal support mechanisms."}
+              ]
+              graph=build(receipts,proposals)
+              target=pathlib.Path(cwd)/"relationships.json"
+              target.write_text(json.dumps(graph,sort_keys=True))
+              restored=json.loads(target.read_text())
+              validate(restored,receipts)
+              assert ids["barrow"] in traverse(restored,ids["greenland"],2)
+              assert ids["barrow"] not in traverse(restored,ids["greenland"],1)
+              assert build(receipts,proposals+proposals)==graph
+              assert ids["castles.fiscal-support"] in traverse(restored,ids["oceans.authority-control"],2)
+              assert ids["castles.fiscal-support"] not in traverse(restored,ids["oceans.authority-control"],1)
+              assert all(e["status"]=="inferred" for e in restored["edges"])
+              print("Gen8 graph local round-trip passed; 16 receipts, 5 inferred edges")
+              bundle={"graph":graph,"checkpoint":os.environ["DIGEST"]}
+              (pathlib.Path(os.environ["RUNNER_TEMP"])/"gen8-graph.json").write_text(json.dumps(bundle,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gen8-graph-test
+          path: ${{ runner.temp }}/gen8-graph.json
+          retention-days: 1
+  verify:
+    needs: extend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: gen8-graph-test
+      - name: Independently restore graph and verify against original checkpoint
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          import json,hashlib,io,zipfile,os,requests
+          from pilot_376_relationships import validate,traverse
+          b=json.load(open("gen8-graph.json"))
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/4298c067-daa4-81bd-8e77-f7d1dff23f8e",headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==b["checkpoint"]=="9ae2254f1c1a935b2b3f0d6562d7ae109acf3c3755e59e950c604f780b9d1d19"
+          with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+              receipts=json.loads(z.read("receipts.json"))
+          assert len(receipts)==16
+          validate(b["graph"],receipts)
+          ids={r[0]:r[1] for r in receipts}
+          assert len(b["graph"]["edges"])==5
+          assert ids["castles.fiscal-support"] in traverse(b["graph"],ids["oceans.authority-control"],2)
+          print("Independent Gen8 graph recovery passed")
+          PY

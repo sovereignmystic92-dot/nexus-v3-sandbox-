@@ -1,0 +1,45 @@
+{
+  "parent": "21958414e603ddd598cb71b2e9cb3e0a59a62fa3",
+  "scope": "Chat-mediated challenge review; not independent acceptance",
+  "cases": [
+    {
+      "source": "3e58c067daa480668578f4f03514b2cf",
+      "candidates": [
+        6,
+        15
+      ],
+      "finding": "Transcript reports negotiated access while sovereignty is reaffirmed; ownership is not necessary for access.",
+      "classification": "bounded analogy",
+      "counterevidence": "Access agreement does not prove actual operational capacity; terms and historical claims independently unverified.",
+      "timeline": "Source describes 1951 agreement, 2004 revision and 2026 developments; distinguish agreement from implementation."
+    },
+    {
+      "source": "3e38c067daa48055bc1fe71534889b6a",
+      "candidates": [
+        4,
+        16,
+        43
+      ],
+      "finding": "Source contrasts interpretations of Eden and asserts institutional control of knowledge.",
+      "classification": "interpretive analogy only",
+      "counterevidence": "Theological disagreement does not establish deliberate suppression or a general causal model.",
+      "timeline": "1945 discovery is source-reported; ancient textual dates and modern interpretation distinct."
+    },
+    {
+      "source": "3ca8c067daa4818696cae561bb3cd7f1",
+      "candidates": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "finding": "Archive preserves source identity and warns of mixed canon/adaptation and unsourced material.",
+      "classification": "negative control; insufficient original article body",
+      "counterevidence": "No real-world institutional relationship inferred.",
+      "timeline": "2026-08-28 retrieval date is not fictional event date."
+    }
+  ],
+  "accepted_graph_edges": 0,
+  "source_digest_reverification": "pending",
+  "independent_review": "pending"
+}
