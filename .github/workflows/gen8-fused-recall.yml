@@ -239,6 +239,27 @@ jobs:
               out.write_text(json.dumps(packet,sort_keys=True,ensure_ascii=False),encoding="utf-8")
               print("Retrieval evidence SHA256:",hashlib.sha256(out.read_bytes()).hexdigest())
           PY
+      - name: Verify new transcript source before ingestion
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import requests,os,hashlib,json,pathlib
+          page="4258c067-daa4-8162-aba9-c2784181fb6d"
+          expected="347be9f5eabcf14874014b1fd2ee1335a53eb59c491099cd1e71803c896b3a7e"
+          headers={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+page+"/children",headers=headers,params={"page_size":100},timeout=30)
+          r.raise_for_status()
+          data=r.json()
+          assert not data["has_more"], "Source pagination requires review"
+          blocks=[b for b in data["results"] if b["type"]=="code"]
+          assert blocks, "No raw transcript code blocks"
+          raw="".join(t["plain_text"] for b in blocks for t in b["code"]["rich_text"])
+          digest=hashlib.sha256(raw.encode("utf-8")).hexdigest()
+          print("Source digest:",digest,"bytes:",len(raw.encode("utf-8")))
+          assert digest==expected, "Source digest mismatch; stop before ingestion"
+          print("New scientific source verified; no memory mutation performed")
+          PY
       - name: Upload bounded retrieval evidence
         uses: actions/upload-artifact@v4
         with:
