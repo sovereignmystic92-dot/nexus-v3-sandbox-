@@ -89,7 +89,7 @@ jobs:
               for name,fid,fact,claim in receipts:
                   (docs/(name+".txt")).write_text(fact)
               subprocess.run([gleann,"index","build","oceans","--docs",str(docs)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=600)
-              def search(query):
+              def search(query,top_k=5):
                   with subprocess.Popen([gleann,"mcp","--tools","full"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
                       try:
                           def request(msg):
@@ -104,7 +104,7 @@ jobs:
                                       return obj["result"]
                           request({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}})
                           request({"jsonrpc":"2.0","method":"notifications/initialized"})
-                          return request({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gleann_search","arguments":{"index":"oceans","query":query,"top_k":5}}})
+                          return request({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gleann_search","arguments":{"index":"oceans","query":query,"top_k":top_k}}})
                       finally: p.terminate()
               def strings(obj):
                   if isinstance(obj,str):
@@ -128,7 +128,28 @@ jobs:
                       for _,name in sorted(positions):
                           if name not in ordered: ordered.append(name)
                   return ordered
+              # Separate experimental ranking from unchanged baseline.
+              def adaptive(question):
+                  import re
+                  native=call("memory_search",query=question,explain=True,top_k=12)
+                  nr=[names.get(x["provenance"]["fact_id"],"unknown") for x in native["explained"]]
+                  sr=ordered_hits(search(question,12))
+                  assert "unknown" not in nr and sr
+                  # Reciprocal rank fusion plus lexical coverage, no expected IDs.
+                  stop={"can","why","how","the","a","an","of","to","in","is","was","does","without","what","when"}
+                  def tokens(t):
+                      return {w for w in re.findall(r"[a-z]+",t.lower()) if w not in stop}
+                  q=tokens(question)
+                  claims={x[0]:x[3] for x in receipts}
+                  scores={}
+                  for ranking in (nr,sr):
+                      for rank,name in enumerate(ranking,1):
+                          scores[name]=scores.get(name,0)+1/(20+rank)
+                  for name in scores:
+                      scores[name]+=0.04*len(q & tokens(claims[name]))/max(1,len(q))
+                  return sorted(scores,key=lambda n:(-scores[n],n))[:8]
               strict_failures=[]
+              adaptive_failures=[]
               for question,expected in [
                   (query,{"relativity.entanglement"}),
                   ("When was special relativity formulated?",{"relativity.history"}),
@@ -149,6 +170,10 @@ jobs:
                       print("Strict initial recall failed; expanded recall diagnostic passed")
                       strict_failures.append(question)
                   assert expected & set(semantic)
+                  ranked=adaptive(question)
+                  print("Experimental adaptive top eight:",ranked)
+                  if not expected <= set(ranked): adaptive_failures.append(question)
+              print("Experimental adaptive failures:",adaptive_failures)
               assert not strict_failures, "Strict retrieval gate remains open: "+str(strict_failures)
               print("Gen9 bounded cross-domain retrieval passed")
           PY
