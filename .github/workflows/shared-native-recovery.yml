@@ -12,6 +12,7 @@ jobs:
   extend:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/shared-checkpoint-verifier'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -34,7 +35,7 @@ jobs:
           assert os.environ["TOKEN"], "read-only credentials required"
           h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
           title="Nexus — Recovery registry Gen 8 (pilot)"
-          # Existing published Gen 7 archive locator; discover sibling backup pages via parent.
+          # Existing storage pilot locator; avoid inaccessible ancestor traversal.
           base="https://api.notion.com/v1/blocks/"
           def get(path,params=None):
               response=requests.get(base+path,headers=h,params=params,timeout=30)
@@ -53,13 +54,7 @@ jobs:
                   assert cursor and cursor not in seen, "invalid child pagination"
                   seen.add(cursor)
               raise RuntimeError("child pagination bound exceeded")
-          anchor=get("4288c067-daa4-81ef-a283-d9e1ebb972a6")
-          parent=anchor["parent"]
-          assert parent["type"]=="page_id", "unexpected archive parent"
-          archive=get(parent["page_id"])
-          outer=archive["parent"]
-          assert outer["type"]=="page_id", "unexpected archive hierarchy"
-          candidates=[b for b in children(outer["page_id"]) if b["type"]=="child_page" and b["child_page"]["title"]=="Nexus Gen 8 — Dedicated recovery backups"]
+          candidates=[b for b in children("4288c067-daa4-8153-9c38-f41c169ae6c4") if b["type"]=="child_page" and b["child_page"]["title"]=="Nexus Gen 8 — Dedicated recovery backups"]
           assert len(candidates)==1, "Gen 8 archive missing or ambiguous"
           matches=[b for b in children(candidates[0]["id"]) if b["type"]=="child_page" and b["child_page"]["title"]==title]
           assert len(matches)==1, "registry missing or ambiguous"
