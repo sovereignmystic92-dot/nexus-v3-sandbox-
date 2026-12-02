@@ -1,0 +1,132 @@
+name: Shared native recovery preflight
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/shared-native-recovery.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pilot-376-readonly-continuation-preflight
+  cancel-in-progress: false
+jobs:
+  extend:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/shared-checkpoint-verifier'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Recover native store and verify cumulative memory
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_READ_TOKEN }}
+          REGISTRY_SHA256: 9de2bda9ec666baf3f7d0456540e733788c7e486fc5e0e73fda54b944280fd28
+          PYTHONPATH: tools
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          from graymatter_continuation import validate_continuation
+          assert os.environ["TOKEN"], "read-only credentials required"
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          title="Nexus — Recovery registry Gen 8 (pilot)"
+          # Existing storage pilot locator; avoid inaccessible ancestor traversal.
+          base="https://api.notion.com/v1/blocks/"
+          def get(path,params=None):
+              response=requests.get(base+path,headers=h,params=params,timeout=30)
+              response.raise_for_status()
+              return response.json()
+          def children(page):
+              cursor=None
+              seen=set()
+              for _ in range(20):
+                  params={"page_size":100}
+                  if cursor: params["start_cursor"]=cursor
+                  result=get(page+"/children",params)
+                  yield from result["results"]
+                  if not result.get("has_more"): return
+                  cursor=result.get("next_cursor")
+                  assert cursor and cursor not in seen, "invalid child pagination"
+                  seen.add(cursor)
+              raise RuntimeError("child pagination bound exceeded")
+          candidates=[b for b in children("4288c067-daa4-8153-9c38-f41c169ae6c4") if b["type"]=="child_page" and b["child_page"]["title"]=="Nexus Gen 8 — Dedicated recovery backups"]
+          assert len(candidates)==1, "Gen 8 archive missing or ambiguous"
+          matches=[b for b in children(candidates[0]["id"]) if b["type"]=="child_page" and b["child_page"]["title"]==title]
+          assert len(matches)==1, "registry missing or ambiguous"
+          response=requests.get("https://api.notion.com/v1/blocks/"+matches[0]["id"]+"/children",headers=h,timeout=30)
+          response.raise_for_status()
+          result=response.json()
+          assert not result.get("has_more"), "registry exceeds bounded read"
+          codes=[b for b in result["results"] if b["type"]=="code"]
+          assert len(codes)==1, "registry code block missing or ambiguous"
+          raw="".join(t["plain_text"] for t in codes[0]["code"]["rich_text"]).strip()
+          assert hashlib.sha256(raw.encode()).hexdigest()==os.environ["REGISTRY_SHA256"], "registry digest mismatch"
+          registry=json.loads(raw)
+          head, predecessor=registry["head"], registry["predecessor"]
+          os.environ["BLOCK"]=head["block"]
+          os.environ["DIGEST"]=head["digest"]
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          validate_continuation(r.content,head,predecessor)
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print("Native receipt verified")
+              assert receipts and len({x[1] for x in receipts})==len(receipts)
+              verify()
+              revision=json.loads((pathlib.Path(cwd)/"revision.json").read_text())
+              lineage=json.loads((pathlib.Path(cwd)/"lineage.json").read_text())
+              assert lineage["predecessor_sha256"]==predecessor["digest"]
+              assert lineage["predecessor_block"]==predecessor["block"]
+              found=call("memory_search",query=next(x[2] for x in receipts if x[1]==revision["new_id"]),explain=True,top_k=8)
+              item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==revision["new_id"])
+              assert revision["old_id"] in (item["provenance"].get("supersedes") or []) or any(x["fact_id"]==revision["old_id"] for x in (item["provenance"].get("replaces") or []))
+              assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
+              print("Native continuation preflight verified; no successor published")
+              # Reconstruct a conservative receipt graph, not the local reviewed graph.
+              import sqlite3
+              graph=pathlib.Path(cwd)/"receipt-graph.sqlite"
+              with sqlite3.connect(graph) as db:
+                  db.executescript("CREATE TABLE nodes(key TEXT PRIMARY KEY, fact_id TEXT UNIQUE, fact TEXT, claim TEXT); CREATE TABLE edges(a TEXT REFERENCES nodes(key), b TEXT REFERENCES nodes(key), kind TEXT, PRIMARY KEY(a,b)); CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);")
+                  db.executemany("INSERT INTO nodes VALUES(?,?,?,?)",receipts)
+                  db.execute("INSERT INTO metadata VALUES('native_digest',?)",(head["digest"],))
+                  db.execute("INSERT INTO metadata VALUES('revision',?)",(json.dumps(revision,sort_keys=True),))
+                  db.execute("INSERT INTO metadata VALUES('scope','receipt inventory only; no inferred relationships')")
+              with sqlite3.connect(graph) as db:
+                  assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
+                  assert db.execute("SELECT count(*) FROM nodes").fetchone()[0]==len(receipts)
+                  assert db.execute("SELECT count(*) FROM edges").fetchone()[0]==0
+              print("Receipt graph reconstruction verified; private publication not attempted")
+          PY

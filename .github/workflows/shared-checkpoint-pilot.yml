@@ -1,0 +1,64 @@
+name: Shared checkpoint pilot
+on:
+  push:
+    branches: [pilot/shared-checkpoint-verifier]
+  pull_request:
+    paths:
+      - tools/shared_checkpoint.py
+      - tools/graymatter_archive_adapter.py
+      - tests/test_graymatter_archive_adapter_pilot.py
+      - .github/workflows/shared-checkpoint-pilot.yml
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify synthetic checkpoint continuity
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          import hashlib, copy
+          from shared_checkpoint import checkpoint_bytes, verify_checkpoint, revision_heads
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def make(g, parent, data, revisions={}):
+              m=dict(generation=g,parent=parent,records=[dict(key=k,id=k,sha256=sha(v),**({"supersedes":revisions[k]} if k in revisions else {})) for k,v in data.items()])
+              p=checkpoint_bytes(m,data)
+              m["sha256"]=sha(p)
+              return m,p
+          def reject(fn):
+              try: fn()
+              except ValueError: return
+              raise AssertionError("invalid checkpoint accepted")
+          a={"a":b"original"}
+          m,p=make(1,None,a)
+          verify_checkpoint(m,p,record_payloads=a)
+          b={**a,"b":b"correction"}
+          n,q=make(2,m["sha256"],b,{"b":"a"})
+          verify_checkpoint(n,q,m,record_payloads=b)
+          assert set(revision_heads(n))=={"b"}
+          reject(lambda: verify_checkpoint(n,q+b"x",m,record_payloads=b))
+          reject(lambda: verify_checkpoint(n,q,m,record_payloads={**b,"b":b"changed"}))
+          reject(lambda: verify_checkpoint(n,q,m,record_payloads=a))
+          reject(lambda: verify_checkpoint(n,q,m,record_payloads={**b,"c":b"extra"}))
+          for g,parent,data,rev in [
+              (3,m["sha256"],b,{}),
+              (2,"0"*64,b,{}),
+              (2,m["sha256"],{"b":b"new"},{}),
+              (2,m["sha256"],b,{"b":"missing"}),
+              (2,m["sha256"],b,{"b":"b"}),
+              (2,m["sha256"],{**b,"c":b"fork"},{"b":"a","c":"a"}),
+          ]:
+              x,y=make(g,parent,data,rev)
+              reject(lambda: verify_checkpoint(x,y,m,record_payloads=data))
+          x,y=make(1,None,b,{"a":"b","b":"a"})
+          reject(lambda: verify_checkpoint(x,y,record_payloads=b))
+          x=copy.deepcopy(n)
+          x["extra"]="unbound"
+          reject(lambda: verify_checkpoint(x,q,m,record_payloads=b))
+          print("Synthetic checkpoint and revision regression checks passed")
+          PY
+
+      - name: Run GrayMatter adapter regression tests
+        run: python3 tests/test_graymatter_archive_adapter_pilot.py -v
