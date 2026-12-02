@@ -211,12 +211,38 @@ jobs:
                   ("CSF-fresh","What ongoing financial and logistical inputs sustain a territorial infrastructure network?",{"castles.recurring-cost","castles.fiscal-support"}),
                   ("AT-fresh","How can repeated exceptions gradually change the effectiveness of international rules?",{"oceans.exception-erosion"}),
               ]
+              packets=[]
+              receipt_by_name={x[0]:x for x in receipts}
               for label,question,expected in challenges:
                   native=call("memory_search",query=question,explain=True,top_k=8)
                   native_ids=[names.get(x["provenance"]["fact_id"],"unknown") for x in native["explained"]]
-                  semantic_ids=ordered_hits(search(question))
+                  semantic_result=search(question)
+                  semantic_ids=ordered_hits(semantic_result)
+                  native_payload=[]
+                  for rank,item in enumerate(native["explained"],1):
+                      name=names[item["provenance"]["fact_id"]]
+                      receipt=receipt_by_name[name]
+                      assert item["text"]==receipt[2]
+                      native_payload.append({"rank":rank,"name":name,"fact_id":receipt[1],"text":item["text"],"confidence":item["provenance"]["confidence"],"text_sha256":hashlib.sha256(item["text"].encode()).hexdigest()})
+                  semantic_payload=[]
+                  for rank,name in enumerate(semantic_ids,1):
+                      receipt=receipt_by_name[name]
+                      exact=any(receipt[2] in v for v in strings(semantic_result))
+                      semantic_payload.append({"rank":rank,"name":name,"fact_id":receipt[1],"text":receipt[2],"text_sha256":hashlib.sha256(receipt[2].encode()).hexdigest(),"binding":"returned_text" if exact else "checkpoint_receipt_join"})
+                  packets.append({"id":label,"query":question,"native":native_payload,"semantic":semantic_payload})
                   assert "unknown" not in native_ids and len(semantic_ids)==5
                   assert expected <= set(native_ids+semantic_ids), label+" missing required evidence"
                   print(label,"fresh retrieval verified",json.dumps({"native":native_ids,"semantic":semantic_ids}))
               print("Fresh retrieval challenge passed; reasoning generation and independent grading not exercised")
+              packet={"schema_version":1,"checkpoint_sha256":os.environ["DIGEST"],"checkpoint_block":os.environ["BLOCK"],"run_id":os.environ["GITHUB_RUN_ID"],"scope":"derived memory facts, not original transcript passages","queries":packets}
+              out=pathlib.Path(os.environ["RUNNER_TEMP"])/"gen8-retrieval-evidence.json"
+              out.write_text(json.dumps(packet,sort_keys=True,ensure_ascii=False),encoding="utf-8")
+              print("Retrieval evidence SHA256:",hashlib.sha256(out.read_bytes()).hexdigest())
           PY
+      - name: Upload bounded retrieval evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: gen8-retrieval-evidence
+          path: ${{ runner.temp }}/gen8-retrieval-evidence.json
+          if-no-files-found: error
+          retention-days: 1
