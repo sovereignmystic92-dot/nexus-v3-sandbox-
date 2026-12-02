@@ -1,0 +1,39 @@
+{
+  "scope": "Chat-mediated source-grounded validation, not independent or hosted reasoning",
+  "technical_run": 46894190835,
+  "tests": [
+    {
+      "function": "Knowledge Mastery",
+      "question": "Does formal authority guarantee effective control?",
+      "finding": "No guarantee follows from these sources; each describes a distinct gap between nominal control and implementation.",
+      "sources": [
+        "4268c067-daa4-8198-9c42-c6cf616a2080",
+        "4088c067-daa4-813b-b1f0-e1f1993120fb",
+        "3c48c067-daa4-812d-b706-ca2fbd2e6b09"
+      ],
+      "counterexample": "Authority may be effective when resources and compliance are adequate; these selected cases do not estimate frequency."
+    },
+    {
+      "function": "CSF",
+      "finding": "Separate fiscal/logistical capacity, deployment, and jurisdictional compliance; legitimacy and outcomes are separate variables.",
+      "limit": "No causal direction across domains established."
+    },
+    {
+      "function": "Adaptive Timeline",
+      "events": [
+        {
+          "date": "October 2025",
+          "event": "Haiti successor mission, source reported"
+        },
+        {
+          "date": "February 2026",
+          "event": "Seabed mining application, source reported"
+        }
+      ],
+      "limit": "Castle example is historical, no exact date assigned here; no causal sequence inferred between unrelated events."
+    }
+  ],
+  "accepted_graph_edges": 0,
+  "independent_review": "pending",
+  "source_digest_reverification": "pending"
+}
