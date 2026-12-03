@@ -1,0 +1,14 @@
+{
+  "worker": "Nexus Transcript Processing",
+  "authorization": "November 28 backlog standing approval in Notion 4258c067daa481348fa6eb0ef4957529 under current main Rule 16",
+  "notion_page_id": "4258c067daa4818b8f5cd6912162ef20",
+  "video_id": "RCicXI6kDBY",
+  "revision": "2026-11-27T18:53:52.362Z",
+  "raw_sha256": "be43ab0f3309513dc37378e7fffa8f9c0208698d842244815ab86b950d482a94",
+  "analysis_sha256": "e6cebcc4511abab5fe76f93d0640dae26e61336c3a30afee49e2d3c0b383e4c6",
+  "destination": "Nexus Output — OMNI: Water, Biological Organization, and Habitability",
+  "account": "01a0b33e-deda-d7a5-dcf5-faeae65b486f",
+  "parent": "Nexus Runtime — Cortex Output Promotion",
+  "parent_id": "module_01m3aqax434y0j3dwyhs66mac7",
+  "dependencies": []
+}
