@@ -1,0 +1,59 @@
+name: Pilot 372 GrayMatter memory capabilities
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pilot-372-graymatter-memory.yml'
+permissions:
+  contents: read
+jobs:
+  memory:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/372-retrieval-checkpoint'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Discover native memory contracts and verify synthetic fact roundtrip
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, tempfile, os
+          binary = os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+          with tempfile.TemporaryDirectory() as cwd:
+              subprocess.run([binary,"init","--store-only","--quiet"],cwd=cwd,check=True)
+              def rpc(method, params):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","core"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [
+                              {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}},
+                              {"jsonrpc":"2.0","method":"notifications/initialized"},
+                              {"jsonrpc":"2.0","id":2,"method":method,"params":params}]:
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  response=json.loads(line)
+                                  if response.get("id")==msg["id"]: break
+                              if "error" in response or response.get("result",{}).get("isError"): raise RuntimeError("MCP operation failed: "+json.dumps(response))
+                          return response["result"]
+                      finally: p.terminate()
+              listing=rpc("tools/list",{})
+              print(json.dumps(listing))
+              tools={t["name"]:t for t in listing["tools"]}
+              for name in ("memory_add","memory_search"):
+                  if name not in tools: raise RuntimeError("Expected native memory tool missing")
+              fact="Nexus synthetic pilot marker: coastal wetland restoration reduces storm surge exposure."
+              saved=rpc("tools/call",{"name":"memory_add","arguments":{"agent_id":"pilot-372-memory","text":fact,"subject":"synthetic coastal resilience","source":"synthetic-pilot-372","quote":fact}})
+              print("Synthetic save:",json.dumps(saved))
+              recalled=rpc("tools/call",{"name":"memory_search","arguments":{"agent_id":"pilot-372-memory","query":"coastal wetland restoration","top_k":8}})
+              print("Synthetic recall:",json.dumps(recalled))
+              if fact not in json.dumps(recalled): raise RuntimeError("Exact synthetic fact not recalled")
+              print("Native memory roundtrip PASS")
+          PY

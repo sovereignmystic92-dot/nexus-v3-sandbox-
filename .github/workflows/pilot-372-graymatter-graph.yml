@@ -1,0 +1,50 @@
+name: Pilot 372 GrayMatter graph discovery
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pilot-372-graymatter-graph.yml'
+permissions:
+  contents: read
+jobs:
+  graph:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/372-retrieval-checkpoint'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter and inspect graph interface
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+          cd "$(mktemp -d)"
+          bin="$RUNNER_TEMP/pilot-bin/graymatter"
+          "$bin" init --store-only --quiet
+          "$bin" kg --help
+          "$bin" mcp serve --help
+          "$bin" remember --help
+          "$bin" recall --help
+          "$bin" export --help
+          "$bin" import --help
+          python3 - <<'PY'
+          import os, subprocess, json
+          binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+          p=subprocess.Popen([binary,"mcp","serve"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+          try:
+              for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-graph-pilot","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}]:
+                  p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                  if "id" not in msg: continue
+                  while True:
+                      line=p.stdout.readline()
+                      if not line: raise RuntimeError("MCP closed")
+                      result=json.loads(line)
+                      if result.get("id")==msg["id"]: break
+                  if "error" in result: raise RuntimeError(str(result))
+              print(json.dumps(result["result"]))
+          finally:
+              p.terminate()
+              p.wait(timeout=10)
+          PY

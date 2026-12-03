@@ -1,0 +1,47 @@
+name: Pilot 372 Notion storage
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pilot-372-notion-storage.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/372-retrieval-checkpoint'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Synthetic SQLite upload and readback
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, requests, sqlite3, hashlib, tempfile, pathlib
+          token=os.environ['TOKEN']
+          assert token, 'No credential configured'
+          h={'Authorization':'Bearer '+token,'Notion-Version':'2022-06-28'}
+          base='https://api.notion.com/v1/'
+          page='4288c067-daa4-8153-9c38-f41c169ae6c4'
+          def check(r, stage):
+              print(stage, r.status_code)
+              r.raise_for_status()
+              return r.json()
+          check(requests.get(base+'pages/'+page,headers=h,timeout=30),'pilot page access')
+          with tempfile.TemporaryDirectory() as d:
+              p=pathlib.Path(d)/'probe.sqlite'
+              with sqlite3.connect(p) as db:
+                  db.execute('create table probe (value text)')
+                  db.execute("insert into probe values ('synthetic-pilot-372')")
+              import zipfile
+              z=pathlib.Path(d)/'probe.zip'
+              with zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED) as f: f.write(p,p.name)
+              digest=hashlib.sha256(z.read_bytes()).hexdigest()
+              u=check(requests.post(base+'file_uploads',headers=h,json={'filename':'probe.zip','content_type':'application/zip'},timeout=30),'create upload')
+              with z.open('rb') as f:
+                  check(requests.post(base+'file_uploads/'+u['id']+'/send',headers=h,files={'file':('probe.zip',f,'application/zip')},timeout=60),'send upload')
+              b=check(requests.patch(base+'blocks/'+page+'/children',headers=h,json={'children':[{'type':'file','file':{'type':'file_upload','file_upload':{'id':u['id']}}}]},timeout=30),'attach')['results'][0]
+              b=check(requests.get(base+'blocks/'+b['id'],headers=h,timeout=30),'read attachment')
+              r=requests.get(b['file']['file']['url'],timeout=60)
+              r.raise_for_status()
+              assert hashlib.sha256(r.content).hexdigest()==digest
+              print('Synthetic backup checksum verified:',digest)
+          PY

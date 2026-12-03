@@ -1,0 +1,28 @@
+name: Pilot 376 verified head selection
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pilot-376-head.yml','tools/pilot_376_memory_head.py','docs/pilot-376-verified-heads.json']
+permissions:
+  contents: read
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select actual verified memory lineage
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          import json
+          from pilot_376_memory_head import select_head
+          rows=json.load(open("docs/pilot-376-verified-heads.json"))
+          assert select_head(rows[::-1])==rows[-1]
+          assert select_head(rows+[rows[-1]])==rows[-1]
+          for invalid in [rows[1:],rows+[dict(rows[-1],digest="a"*64)],rows[:-1]+[dict(rows[-1],verified=False)]]:
+              try:
+                  select_head(invalid)
+              except ValueError:
+                  continue
+              raise AssertionError("invalid lineage accepted")
+          print("Actual three-generation lineage selected; invalid lineage rejected")
+          PY

@@ -1,0 +1,206 @@
+name: Pilot 376 institutional synthesis
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pilot-376-institutional-synthesis.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pilot-376-isolated-writer
+  cancel-in-progress: false
+jobs:
+  extend:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'pilot/372-retrieval-checkpoint'
+    outputs:
+      block: ${{ steps.publish.outputs.block }}
+      digest: ${{ steps.publish.outputs.digest }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Select verified head
+        id: head
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          import json,os
+          from pilot_376_memory_head import select_head
+          h=select_head(json.load(open('docs/pilot-376-verified-heads.json')))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('block='+h['block']+'\n'+'digest='+h['digest']+'\n')
+          PY
+      - name: Recover native store and verify cumulative memory
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+          BLOCK: ${{ steps.head.outputs.block }}
+          DIGEST: ${{ steps.head.outputs.digest }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert os.environ["DIGEST"]=="028500e2846fdd51a5fe57d61068ff9fad7568503751281bed0750bc43633513"
+              assert len(receipts)==13
+              verify()
+              import re
+              keys=("oceans.authority-control","haiti.mandate-capacity","haiti.legitimacy-outcomes")
+              evidence=[]
+              for key in keys:
+                  name,fid,fact,claim=next(x for x in receipts if x[0]==key)
+                  source=re.search(r"source=([0-9a-f-]{36}); sha256=([0-9a-f]{64})",fact)
+                  assert source
+                  evidence.append({"claim":name,"fact_id":fid,"source":source[1],"sha256":source[2],"record_sha256":hashlib.sha256(fact.encode()).hexdigest()})
+              assert len({x["source"] for x in evidence})==2
+              key="synthesis.institutional-effectiveness"
+              fact=key+"; cross-source inference, independently unverified: assess formal authority, implementation capacity, legitimacy and actual outcomes separately. Continuity is a proposed temporal extension, not a source-established finding. Evidence: "+json.dumps(evidence,sort_keys=True)
+              assert not any(x[0]==key for x in receipts)
+              fid=call("memory_add",text=fact,confidence="unverified")["fact_id"]
+              call("memory_reflect",action="pin",target=fact)
+              receipts.append((key,fid,fact,key))
+              verify()
+              import shutil,stat
+              target=pathlib.Path(os.environ["RUNNER_TEMP"])/"gm-backup"
+              shutil.copytree(pathlib.Path(cwd)/".graymatter",target/".graymatter",ignore=lambda d,ns:[n for n in ns if stat.S_ISSOCK((pathlib.Path(d)/n).lstat().st_mode)])
+              (target/"receipts.json").write_text(json.dumps(receipts))
+              shutil.copyfile(pathlib.Path(cwd)/"revision.json",target/"revision.json")
+              (target/"lineage.json").write_text(json.dumps({"predecessor_block":os.environ["BLOCK"],"predecessor_sha256":os.environ["DIGEST"],"run":os.environ["GITHUB_RUN_ID"]}))
+              print("Successor staged")
+          PY
+      - name: Upload native store to isolated Notion page
+        id: publish
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,pathlib,zipfile
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          z=root/"gm-successor.zip"
+          with zipfile.ZipFile(z,"w",zipfile.ZIP_DEFLATED) as f:
+              for p in (root/"gm-backup").rglob("*"):
+                  if p.is_file() and not p.is_symlink(): f.write(p,p.relative_to(root/"gm-backup"))
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          base="https://api.notion.com/v1/"
+          def check(r):
+              r.raise_for_status()
+              return r.json()
+          u=check(requests.post(base+"file_uploads",headers=h,json={"filename":"gm-successor.zip","content_type":"application/zip"},timeout=30))
+          with z.open("rb") as f:
+              check(requests.post(base+"file_uploads/"+u["id"]+"/send",headers=h,files={"file":("gm-successor.zip",f,"application/zip")},timeout=60))
+          b=check(requests.patch(base+"blocks/4288c067-daa4-8153-9c38-f41c169ae6c4/children",headers=h,json={"children":[{"type":"file","file":{"type":"file_upload","file_upload":{"id":u["id"]}}}]},timeout=30))["results"][0]
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f: f.write("block="+b["id"]+"\ndigest="+hashlib.sha256(z.read_bytes()).hexdigest()+"\n")
+          print("Native backup attached")
+          PY
+      - name: Cleanup
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/gm-backup" "$RUNNER_TEMP/gm-successor.zip"
+  verify:
+    needs: extend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Recover native store and verify cumulative memory
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+          BLOCK: ${{ needs.extend.outputs.block }}
+          DIGEST: ${{ needs.extend.outputs.digest }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert len(receipts)==14
+              lineage=json.loads((pathlib.Path(cwd)/"lineage.json").read_text())
+              assert lineage["predecessor_sha256"]=="028500e2846fdd51a5fe57d61068ff9fad7568503751281bed0750bc43633513"
+              assert lineage["predecessor_block"]=="4288c067-daa4-8197-8780-d07de67f4639"
+              verify()
+              revision=json.loads((pathlib.Path(cwd)/"revision.json").read_text())
+              found=call("memory_search",query=next(x[2] for x in receipts if x[1]==revision["new_id"]),explain=True,top_k=8)
+              item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==revision["new_id"])
+              assert revision["old_id"] in (item["provenance"].get("supersedes") or []) or any(x["fact_id"]==revision["old_id"] for x in (item["provenance"].get("replaces") or []))
+              assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
+              synthesis=next(x for x in receipts if x[0]=="synthesis.institutional-effectiveness")
+              evidence=json.loads(synthesis[2].split("Evidence: ",1)[1])
+              assert len(evidence)==3 and len({x["source"] for x in evidence})==2
+              for e in evidence:
+                  original=next(x for x in receipts if x[0]==e["claim"] and x[1]==e["fact_id"])
+                  assert hashlib.sha256(original[2].encode()).hexdigest()==e["record_sha256"]
+                  assert "source="+e["source"]+"; sha256="+e["sha256"] in original[2]
+              print("Cross-source synthesis and supporting record provenance independently verified")
+          PY

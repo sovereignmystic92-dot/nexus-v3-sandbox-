@@ -1,0 +1,34 @@
+name: Pilot 376 source claim identity
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pilot-376-identity.yml','tools/pilot_376_claim_identity.py']
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact replay and changed source routing
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          from pilot_376_claim_identity import classify
+          source="4268c067-daa4-8198-9c42-c6cf616a2080"
+          digest="61ec9a93a92cd7eb04f20bef701ef4917a60e7e30faa86965952f32af598226a"
+          claim="pilot-identity-fixture"
+          text="Synthetic identity test, not a source finding"
+          a=classify([],source,digest,claim,text)
+          assert a["action"]=="add"
+          assert classify([a],source,digest,claim,text)["action"]=="noop"
+          assert classify([a],source,"a"*64,claim,text)["action"]=="review_revision"
+          assert classify([a],source,digest,claim,text+" revised")["action"]=="review_revision"
+          assert classify([a],"other-source",digest,claim,text)["action"]=="add"
+          try:
+              classify([a,a],source,digest,claim,text)
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("ambiguous claim accepted")
+          print("Exact replay, revision routing and ambiguous identity checks passed")
+          PY

@@ -1,0 +1,48 @@
+name: Pilot 372 independent Gleann retrieval
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pilot-372-gleann.yml'
+      - 'scripts/pilot_372_retrieval.sh'
+permissions:
+  contents: read
+concurrency:
+  group: pilot-372-gleann-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned Gleann
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/tevfik/gleann/cmd/gleann@f50d0e77072c730d0cf2b41714a0f4d001bf9b26
+          go version -m "$RUNNER_TEMP/pilot-bin/gleann"
+      - name: Provision local Ollama
+        run: |
+          set -euo pipefail
+          curl -fsSL https://ollama.com/install.sh -o "$RUNNER_TEMP/ollama-install.sh"
+          sh "$RUNNER_TEMP/ollama-install.sh"
+          if ! curl -fsS http://127.0.0.1:11434/api/tags; then
+            OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags; then break; fi
+            sleep 2
+          done
+          export OLLAMA_HOST=127.0.0.1:11434
+          timeout 600s ollama pull bge-m3
+      - name: Run existing synthetic retrieval harness
+        run: |
+          bash -n scripts/pilot_372_retrieval.sh
+          timeout 180s bash scripts/pilot_372_retrieval.sh "$RUNNER_TEMP/pilot-bin/gleann"
+          echo "Independent synthetic retrieval: PASS" >> "$GITHUB_STEP_SUMMARY"

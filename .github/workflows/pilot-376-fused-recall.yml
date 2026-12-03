@@ -1,0 +1,187 @@
+name: Pilot 376 fused associative recall
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pilot-376-fused-recall.yml']
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select verified head
+        id: head
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          import json,os
+          from pilot_376_memory_head import select_head
+          rows=json.load(open('docs/pilot-376-verified-heads.json'))
+          h=select_head([row for row in rows if row['generation']<=7])
+          assert h['generation']==7
+          parent=next(x for x in rows if x['digest']==h['parent'])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('block='+h['block']+'\n'+'digest='+h['digest']+'\n'+'parent_block='+parent['block']+'\n'+'parent_digest='+parent['digest']+'\n')
+          PY
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Build pinned Gleann and provision embeddings
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/tevfik/gleann/cmd/gleann@f50d0e77072c730d0cf2b41714a0f4d001bf9b26
+          curl -fsSL https://ollama.com/install.sh -o "$RUNNER_TEMP/ollama-install.sh"
+          sh "$RUNNER_TEMP/ollama-install.sh"
+          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+            OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          OLLAMA_HOST=127.0.0.1:11434 timeout 600s ollama pull bge-m3
+      - name: Recover native store and verify cumulative memory
+        env:
+          TOKEN: ${{ secrets.NEXUS_NOTION_WRITE_TOKEN || secrets.NEXUS_NOTION_READ_TOKEN }}
+          BLOCK: ${{ steps.head.outputs.block }}
+          DIGEST: ${{ steps.head.outputs.digest }}
+          PARENT_BLOCK: ${{ steps.head.outputs.parent_block }}
+          PARENT_DIGEST: ${{ steps.head.outputs.parent_digest }}
+        run: |
+          python3 - <<'PY'
+          import os,requests,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          h={"Authorization":"Bearer "+os.environ["TOKEN"],"Notion-Version":"2022-06-28"}
+          r=requests.get("https://api.notion.com/v1/blocks/"+os.environ["BLOCK"],headers=h,timeout=30)
+          r.raise_for_status()
+          r=requests.get(r.json()["file"]["file"]["url"],timeout=60)
+          r.raise_for_status()
+          assert hashlib.sha256(r.content).hexdigest()==os.environ["DIGEST"]
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert receipts and len({x[1] for x in receipts})==len(receipts) and len({x[0] for x in receipts})==len(receipts)
+              lineage=json.loads((pathlib.Path(cwd)/"lineage.json").read_text())
+              assert lineage["predecessor_sha256"]==os.environ["PARENT_DIGEST"]
+              assert lineage["predecessor_block"]==os.environ["PARENT_BLOCK"]
+              verify()
+              revision=json.loads((pathlib.Path(cwd)/"revision.json").read_text())
+              found=call("memory_search",query=next(x[2] for x in receipts if x[1]==revision["new_id"]),explain=True,top_k=8)
+              item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==revision["new_id"])
+              assert revision["old_id"] in (item["provenance"].get("supersedes") or []) or any(x["fact_id"]==revision["old_id"] for x in (item["provenance"].get("replaces") or []))
+              assert not any(x["provenance"]["fact_id"]==revision["old_id"] for x in found["explained"])
+              print("Revision lineage and unaffected records independently verified")
+              query="Why can institutions possess legitimate authority yet fail to achieve their intended outcomes?"
+              found=call("memory_search",query=query,explain=True,top_k=5)
+              names={x[1]:x[0] for x in receipts}
+              recovered=[names.get(x["provenance"]["fact_id"],"unknown") for x in found["explained"]]
+              print("Conceptual recall identities:",recovered)
+              root=pathlib.Path(cwd)
+              docs=root/"docs"; docs.mkdir()
+              home=root/"home"; (home/".gleann").mkdir(parents=True)
+              (home/".gleann/config.json").write_text(json.dumps({"embedding_provider":"ollama","embedding_model":"bge-m3","ollama_host":"http://127.0.0.1:11434","llm_provider":"ollama","rerank_enabled":False,"expand":False}))
+              env=dict(os.environ,HOME=str(home),GLEANN_REMOTE_ADDR="off")
+              for k in ("TOKEN","OLLAMA_API_KEY","OPENAI_API_KEY","ANTHROPIC_API_KEY","GEMINI_API_KEY"): env.pop(k,None)
+              gleann=os.environ["RUNNER_TEMP"]+"/pilot-bin/gleann"
+              for name,fid,fact,claim in receipts:
+                  (docs/(name+".txt")).write_text(fact)
+              subprocess.run([gleann,"index","build","oceans","--docs",str(docs)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=600)
+              def search(query):
+                  with subprocess.Popen([gleann,"mcp","--tools","full"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          def request(msg):
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: return
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("Gleann MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]:
+                                      if "error" in obj or obj.get("result",{}).get("isError"): raise RuntimeError("Gleann MCP request failed")
+                                      return obj["result"]
+                          request({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}})
+                          request({"jsonrpc":"2.0","method":"notifications/initialized"})
+                          return request({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gleann_search","arguments":{"index":"oceans","query":query,"top_k":5}}})
+                      finally: p.terminate()
+              def strings(obj):
+                  if isinstance(obj,str):
+                      yield obj
+                      try: decoded=json.loads(obj)
+                      except ValueError: return
+                      if isinstance(decoded,(dict,list)): yield from strings(decoded)
+                  elif isinstance(obj,dict):
+                      for v in obj.values(): yield from strings(v)
+                  elif isinstance(obj,list):
+                      for v in obj: yield from strings(v)
+              result=search(query)
+              # Preserve provider hit order, not receipt order.
+              semantic=[]
+              for v in strings(result):
+                  # Resolve exact fact spans in rendered response order.
+                  # Reject overlapping or repeated spans rather than guessing.
+                  spans=[]
+                  for name,fid,fact,claim in receipts:
+                      if not fact: continue
+                      pos=v.find(fact)
+                      if pos>=0:
+                          assert v.find(fact,pos+len(fact))<0, "Repeated fact span"
+                          spans.append((pos,pos+len(fact),name))
+                  spans.sort()
+                  assert all(a[1]<=b[0] for a,b in zip(spans,spans[1:])), "Overlapping fact spans"
+                  for _,_,name in spans:
+                      if name not in semantic:
+                          semantic.append(name)
+              if len(semantic)!=5:
+                  # Inspect structure without logging private content.
+                  def shape(x,depth=0):
+                      if depth>5: return type(x).__name__
+                      if isinstance(x,dict): return {k:shape(v,depth+1) for k,v in x.items()}
+                      if isinstance(x,list): return {"length":len(x),"items":[shape(v,depth+1) for v in x[:2]]}
+                      if isinstance(x,str):
+                          try: return {"encoded":shape(json.loads(x),depth+1)}
+                          except ValueError: return {"length":len(x),"lines":len(x.splitlines()),"matched_ids":[name for name,fid,fact,claim in receipts if fact in x or name+".txt" in x]}
+                      return type(x).__name__
+                  print("Redacted Gleann response structure:",json.dumps(shape(result)))
+              assert len(semantic)==5, "Could not resolve five ordered Gleann hits"
+              print("Gleann ordered identities:",semantic)
+              # Equal-weight reciprocal rank fusion, deterministic tie break.
+              scores={}
+              for ranking in (recovered,semantic):
+                  for rank,name in enumerate(ranking,1):
+                      scores[name]=scores.get(name,0)+1/(60+rank)
+              fused=sorted(scores,key=lambda name:(-scores[name],name))[:5]
+              print("Fused top five:",fused)
+              assert "oceans.authority-control" in fused
+              assert any(x in fused for x in ("haiti.mandate-capacity","haiti.legitimacy-outcomes"))
+              print("Strict fused top-five acceptance passed")
+          PY

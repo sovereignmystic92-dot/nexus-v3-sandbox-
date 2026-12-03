@@ -1,0 +1,24 @@
+name: Pilot 376 native graph diagnostic
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pilot-376-graph-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Inspect pinned graph runtime contract
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+          gm="$RUNNER_TEMP/pilot-bin/graymatter"
+          "$gm" daemon run --help
+          "$gm" kg inspect --help
+          "$gm" --help
+          "$gm" doctor --help
