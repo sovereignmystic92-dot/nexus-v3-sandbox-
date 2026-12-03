@@ -1,0 +1,135 @@
+name: Grievous isolated hosted reproduction
+on:
+  push:
+    branches: ['pilot/grievous-native-hosted-pinned-20261203']
+    paths: ['.github/workflows/grievous-native-hosted-pinned.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: grievous-native-hosted-pinned-20261203
+  cancel-in-progress: false
+jobs:
+  reproduce:
+    if: github.repository == 'sovereignmystic92-dot/nexus-v3-sandbox-' && github.event.head_commit.message == 'Run hosted Grievous control against verified original Gen10 artifact' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [a, b]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gen10-isolated-native
+          run-id: 46990954091
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned native engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Reproduce with a sanitized public-fiction control
+        env:
+          REPLICA: ${{ matrix.replica }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,stat,subprocess,tempfile,zipfile
+          from contextlib import contextmanager
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          archive=temp/"gen10.zip"
+          base_digest="1cc6f37dc20e124fae7422ab1d033f1ba4080a8cf3b879f096ab3efcaa7974b6"
+          sha=lambda data: hashlib.sha256(data).hexdigest()
+          assert sha(archive.read_bytes())==base_digest
+          key="hosted.public-fiction.assumption-resilience.control"
+          fact=key+"; public fictional illustration, not a persisted source or production claim: Specializing for predictable opponents can leave a system brittle when its assumptions fail."
+          def extract(src,dest):
+              dest.mkdir()
+              with zipfile.ZipFile(src) as z:
+                  for item in z.infolist():
+                      p=pathlib.PurePosixPath(item.filename)
+                      assert not p.is_absolute() and ".." not in p.parts and not stat.S_ISLNK(item.external_attr>>16)
+                  z.extractall(dest)
+          @contextmanager
+          def mcp(path,home,writer=False):
+              home.mkdir()
+              clean={"HOME":str(home),"TMPDIR":str(home),"PATH":os.defpath,"LANG":"C.UTF-8"}
+              with subprocess.Popen([str(temp/"pilot-bin/graymatter"),"mcp","serve","--tools","full","--no-daemon"],cwd=path,env=clean,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True) as proc:
+                  seq=0
+                  def send(method,params,notify=False):
+                      nonlocal seq
+                      seq+=1
+                      msg={"jsonrpc":"2.0","method":method,"params":params}
+                      if not notify: msg["id"]=seq
+                      proc.stdin.write(json.dumps(msg)+"\n");proc.stdin.flush()
+                      if notify: return
+                      while True:
+                          line=proc.stdout.readline()
+                          if not line: raise RuntimeError("Native MCP exited")
+                          result=json.loads(line)
+                          if result.get("id")==seq:
+                              if result.get("error") or result.get("result",{}).get("isError"):
+                                  raise RuntimeError("Native MCP request failed")
+                              return result["result"]
+                  try:
+                      send("initialize",{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"isolated-hosted-control","version":"1"}})
+                      send("notifications/initialized",{},True)
+                      def call(name,**args):
+                          assert name=="memory_search" or writer and name in ("memory_add","memory_reflect")
+                          return send("tools/call",{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}})["structuredContent"]
+                      yield call
+                  finally:
+                      proc.stdin.close()
+                      try: proc.wait(timeout=4)
+                      except subprocess.TimeoutExpired:
+                          proc.terminate();proc.wait(timeout=4)
+          def exact(call,label,text):
+              return [m for m in call("memory_search",query=label,explain=True,top_k=8)["explained"] if m.get("text")==text]
+          def verify(call,rows):
+              for _,fid,text,label in rows:
+                  matches=exact(call,label,text)
+                  assert len(matches)==1
+                  p=matches[0]["provenance"]
+                  assert (p["fact_id"],p["pinned"],p["confidence"])==(fid,True,"unverified")
+          with tempfile.TemporaryDirectory(dir=temp) as d:
+              p=pathlib.Path(d); first=p/"writer"; second=p/"fresh"
+              extract(archive,first)
+              baseline=json.loads((first/"receipts.json").read_text())
+              assert len(baseline)==len({row[1] for row in baseline})==25
+              rows=list(baseline)
+              adds=0
+              def ingest(call):
+                  global adds
+                  prior=[row for row in rows if row[0]==key]
+                  hits=exact(call,key,fact)
+                  if prior:
+                      assert len(prior)==len(hits)==1 and prior[0][1]==hits[0]["provenance"]["fact_id"] and prior[0][2]==fact
+                      return
+                  assert not hits
+                  fid=call("memory_add",text=fact,confidence="unverified")["fact_id"]
+                  adds+=1
+                  call("memory_reflect",action="pin",target=fact)
+                  rows.append([key,fid,fact,key])
+              with mcp(first,p/"writer-home",True) as call:
+                  verify(call,baseline)
+                  ingest(call)
+              with mcp(first,p/"replay-home",True) as call:
+                  ingest(call)
+                  verify(call,rows)
+              assert adds==1 and len(rows)==26 and rows[:25]==baseline and len({row[1] for row in rows})==26
+              (first/"receipts.json").write_text(json.dumps(rows))
+              candidate=p/"test-only.zip"
+              with zipfile.ZipFile(candidate,"w",zipfile.ZIP_DEFLATED) as z:
+                  for f in sorted(first.rglob("*")):
+                      if f.is_file() and not f.is_symlink() and f.name not in {"graymatter.sock","graymatter.pid","graymatter.addr","daemon.log"}:
+                          z.write(f,f.relative_to(first))
+              extract(candidate,second)
+              with mcp(second,p/"recovery-home") as call:
+                  verify(call,json.loads((second/"receipts.json").read_text()))
+              assert sha(archive.read_bytes())==base_digest
+              print("HOSTED_REPRODUCTION_RECEIPT "+json.dumps({"replica":os.environ["REPLICA"],"base_sha256":base_digest,"baseline_artifact":15664682654,"baseline_recovered":25,"successor_recovered":26,"adds":1,"replay_adds":0,"safe_scope":"independent reconstruction; no exact candidate transferred","uploaded_new_artifacts":0},sort_keys=True))
+          PY
