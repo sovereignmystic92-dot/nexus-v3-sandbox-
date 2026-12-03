@@ -17,7 +17,8 @@ jobs:
           import json,os
           from pilot_376_memory_head import select_head
           rows=json.load(open('docs/pilot-376-verified-heads.json'))
-          h=select_head(rows)
+          h=select_head([row for row in rows if row['generation']<=7])
+          assert h['generation']==7
           parent=next(x for x in rows if x['digest']==h['parent'])
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('block='+h['block']+'\n'+'digest='+h['digest']+'\n'+'parent_block='+parent['block']+'\n'+'parent_digest='+parent['digest']+'\n')
@@ -146,9 +147,20 @@ jobs:
               # Preserve provider hit order, not receipt order.
               semantic=[]
               for v in strings(result):
-                  matches=[name for name,fid,fact,claim in receipts if fact in v or name+".txt" in v]
-                  if len(matches)==1 and matches[0] not in semantic:
-                      semantic.append(matches[0])
+                  # Resolve exact fact spans in rendered response order.
+                  # Reject overlapping or repeated spans rather than guessing.
+                  spans=[]
+                  for name,fid,fact,claim in receipts:
+                      if not fact: continue
+                      pos=v.find(fact)
+                      if pos>=0:
+                          assert v.find(fact,pos+len(fact))<0, "Repeated fact span"
+                          spans.append((pos,pos+len(fact),name))
+                  spans.sort()
+                  assert all(a[1]<=b[0] for a,b in zip(spans,spans[1:])), "Overlapping fact spans"
+                  for _,_,name in spans:
+                      if name not in semantic:
+                          semantic.append(name)
               if len(semantic)!=5:
                   # Inspect structure without logging private content.
                   def shape(x,depth=0):
