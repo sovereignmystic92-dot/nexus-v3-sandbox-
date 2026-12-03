@@ -1,0 +1,14 @@
+{
+  "worker": "Nexus Transcript Processing",
+  "authorization": "November 28 standing backlog authorization, readiness queue 4258c067daa481348fa6eb0ef4957529, Rule 16",
+  "notion_page_id": "4258c067daa481799822cfbba46cbf98",
+  "video_id": "SKpHJ3JfKeE",
+  "revision": "2026-11-27T17:22:10.312Z",
+  "raw_sha256": "29b169820c0009352fd00d5459c4edac680f430165aa722334940d4a22378f29",
+  "analysis_sha256": "cb4227adeac174552640f3051e6fc442676f5bd6d2392b54166e9015e38a373b",
+  "destination": "Nexus Output — Crypto Is the New Mafia? Criminal Networks, Financial Evidence, and Enforcement",
+  "account": "01a0b33e-deda-d7a5-dcf5-faeae65b486f",
+  "parent": "Nexus Runtime — Cortex Output Promotion",
+  "parent_id": "module_01m3aqax434y0j3dwyhs66mac7",
+  "dependencies": []
+}
