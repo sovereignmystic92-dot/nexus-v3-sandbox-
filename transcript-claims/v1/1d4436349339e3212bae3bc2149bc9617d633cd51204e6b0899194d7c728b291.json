@@ -1,0 +1,14 @@
+{
+  "worker": "Nexus Transcript Processing",
+  "authorization": "November 28 standing backlog authorization, readiness queue 4258c067daa481348fa6eb0ef4957529, Rule 16",
+  "notion_page_id": "4258c067daa48107a0b4f317b5f2bfa2",
+  "video_id": "vIGub9r4a2o",
+  "revision": "2026-11-27T17:34:59.477Z",
+  "raw_sha256": "eac8a37eaabf5d6a69de1964cf2947bf35605d3868ea321f0e5a7e9e4f8f92ed",
+  "analysis_sha256": "ba198d7dc7dfe686f1eb49f679960f196b945231d93fbef3d9f0ba65ecfb6f3f",
+  "destination": "Nexus Output — Chagos: Sovereignty, Displacement, and Diego Garcia — vIGub9r4a2o",
+  "account": "01a0b33e-deda-d7a5-dcf5-faeae65b486f",
+  "parent": "Nexus Runtime — Cortex Output Promotion",
+  "parent_id": "module_01m3aqax434y0j3dwyhs66mac7",
+  "dependencies": []
+}
