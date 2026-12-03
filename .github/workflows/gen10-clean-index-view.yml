@@ -1,0 +1,226 @@
+name: Gen10 normalized index view comparison
+on:
+  push:
+    branches: ['pilot/gen10-clean-index-view-20261203']
+    paths: ['.github/workflows/gen10-clean-index-view.yml']
+concurrency:
+  group: gen10-clean-index-view-20261203
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recall:
+    if: github.repository == 'sovereignmystic92-dot/nexus-v3-sandbox-' && github.event.head_commit.message == 'Run isolated Gen10 normalized index view comparison once' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gen10-isolated-native
+          run-id: 46990954091
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Build pinned GrayMatter
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/angelnicolasc/graymatter/cmd/graymatter@c1b9b77cfa404eb0220232b584b1e6801d5b2928
+      - name: Build pinned Gleann and provision embeddings
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pilot-bin"
+          GOBIN="$RUNNER_TEMP/pilot-bin" go install github.com/tevfik/gleann/cmd/gleann@f50d0e77072c730d0cf2b41714a0f4d001bf9b26
+          curl -fsSL https://ollama.com/install.sh -o "$RUNNER_TEMP/ollama-install.sh"
+          sh "$RUNNER_TEMP/ollama-install.sh"
+          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+            OLLAMA_HOST=127.0.0.1:11434 ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          OLLAMA_HOST=127.0.0.1:11434 timeout 600s ollama pull bge-m3
+      - name: Compare ranking variants without changing baseline
+        run: |
+          python3 -u - <<'PY'
+          import os,urllib.request,hashlib,zipfile,io,tempfile,pathlib,json,subprocess
+          archive=(pathlib.Path(os.environ["RUNNER_TEMP"])/"gen10.zip").read_bytes()
+          assert hashlib.sha256(archive).hexdigest()=="1cc6f37dc20e124fae7422ab1d033f1ba4080a8cf3b879f096ab3efcaa7974b6"
+          with tempfile.TemporaryDirectory() as cwd:
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  for n in z.namelist():
+                      p=pathlib.PurePosixPath(n)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  z.extractall(cwd)
+              receipts=json.loads((pathlib.Path(cwd)/"receipts.json").read_text())
+              binary=os.environ["RUNNER_TEMP"]+"/pilot-bin/graymatter"
+              def call(name,**args):
+                  with subprocess.Popen([binary,"mcp","serve","--tools","full"],cwd=cwd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          for msg in [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-recovery","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":{"agent_id":"pilot-372-retention",**args}}}]:
+                              p.stdin.write(json.dumps(msg)+"\n");p.stdin.flush()
+                              if "id" not in msg: continue
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]: break
+                              assert "error" not in obj and not obj.get("result",{}).get("isError")
+                          return obj["result"]["structuredContent"]
+                      finally: p.terminate()
+              def verify():
+                  for name,fid,fact,claim in receipts:
+                      found=call("memory_search",query=claim,explain=True,top_k=8)
+                      item=next(x for x in found["explained"] if x["provenance"]["fact_id"]==fid)
+                      assert item["text"]==fact and item["provenance"]["pinned"] is True and item["provenance"]["confidence"]=="unverified"
+                      print(name,"native recovery verified")
+              assert len(receipts)==25 and len({x[1] for x in receipts})==25
+              verify()
+              names={x[1]:x[0] for x in receipts}
+              query="Can entangled particles transmit a controllable message faster than light?"
+              root=pathlib.Path(cwd)
+              docs=root/"docs"; docs.mkdir()
+              home=root/"home"; (home/".gleann").mkdir(parents=True)
+              (home/".gleann/config.json").write_text(json.dumps({"embedding_provider":"ollama","embedding_model":"bge-m3","ollama_host":"http://127.0.0.1:11434","llm_provider":"ollama","rerank_enabled":False,"expand":False}))
+              env=dict(os.environ,HOME=str(home),GLEANN_REMOTE_ADDR="off")
+              for k in ("TOKEN","OLLAMA_API_KEY","OPENAI_API_KEY","ANTHROPIC_API_KEY","GEMINI_API_KEY"): env.pop(k,None)
+              gleann=os.environ["RUNNER_TEMP"]+"/pilot-bin/gleann"
+              for name,fid,fact,claim in receipts:
+                  (docs/(name+".txt")).write_text(fact)
+              subprocess.run([gleann,"index","build","oceans","--docs",str(docs)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=600)
+              def search(query,top_k=5):
+                  with subprocess.Popen([gleann,"mcp","--tools","full"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as p:
+                      try:
+                          def request(msg):
+                              p.stdin.write(json.dumps(msg)+"\n"); p.stdin.flush()
+                              if "id" not in msg: return
+                              while True:
+                                  line=p.stdout.readline()
+                                  if not line: raise RuntimeError("Gleann MCP closed")
+                                  obj=json.loads(line)
+                                  if obj.get("id")==msg["id"]:
+                                      if "error" in obj or obj.get("result",{}).get("isError"): raise RuntimeError("Gleann MCP request failed")
+                                      return obj["result"]
+                          request({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexus-pilot","version":"1"}}})
+                          request({"jsonrpc":"2.0","method":"notifications/initialized"})
+                          return request({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gleann_search","arguments":{"index":"oceans","query":query,"top_k":top_k}}})
+                      finally: p.terminate()
+              def strings(obj):
+                  if isinstance(obj,str):
+                      yield obj
+                      try: decoded=json.loads(obj)
+                      except ValueError: return
+                      if isinstance(decoded,(dict,list)): yield from strings(decoded)
+                  elif isinstance(obj,dict):
+                      for v in obj.values(): yield from strings(v)
+                  elif isinstance(obj,list):
+                      for v in obj: yield from strings(v)
+              # Provider may return all ranked hits in one text block.
+              def ordered_hits(result):
+                  ordered=[]
+                  for v in strings(result):
+                      positions=[]
+                      for name,fid,fact,claim in receipts:
+                          offsets=[v.find(x) for x in (fact,name+".txt") if x and x in v]
+                          if offsets: positions.append((min(offsets),name))
+                      for _,name in sorted(positions):
+                          if name not in ordered: ordered.append(name)
+                  return ordered
+              def native(question,k):
+                  rows=call("memory_search",query=question,explain=True,top_k=k)["explained"]
+                  values=[names[x["provenance"]["fact_id"]] for x in rows]
+                  assert len(values)==k and len(set(values))==k
+                  return values
+              originals={r[0]:r[2] for r in receipts}
+              def retrieval_view(text):
+                  import re
+                  # Strip fixed-format locator fields from the disposable index, never from the stored fact.
+                  t=re.sub(r'\b(?:source|page|sha256)\s*=\s*(?:[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*;?', ' ', text, flags=re.I)
+                  t=re.sub(r'^\s*\{\s*"page"\s*:\s*"[0-9a-f-]+"\s*,\s*"sha256"\s*:\s*"[0-9a-f]+"\s*\}\s*\|\s*', '',t,flags=re.I)
+                  return ' '.join(t.split())
+              view_docs=root/"normalized_docs";view_docs.mkdir()
+              view={name:retrieval_view(fact) for name,fact in originals.items()}
+              assert len(view)==25 and all(view.values()) and len(set(view.values()))==25
+              for name,doc in view.items(): (view_docs/(name+".txt")).write_text(doc)
+              subprocess.run([gleann,"index","build","normalized","--docs",str(view_docs)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=600)
+              def dense(question,k,index="oceans",payloads=originals):
+                  cmd=[gleann,"search",index,question,"--top-k",str(k),"--json","--no-expand","--no-rerank","--no-hybrid"]
+                  hits=json.loads(subprocess.check_output(cmd,env=env,timeout=90))
+                  keys=[pathlib.Path(h["metadata"]["source"]).stem for h in hits]
+                  assert len(keys)==k and len(set(keys))==k
+                  assert all(h["text"]==payloads[name] for name,h in zip(keys,hits))
+                  return keys
+              def fusion(question,nr,sr,lexical=False):
+                  import re
+                  stop={"can","why","how","the","a","an","of","to","in","is","was","does","without","what","when"}
+                  def tokens(t): return set(re.findall(r"[a-z]+",t.lower()))-stop
+                  q=tokens(question)
+                  claims={x[0]:x[3] for x in receipts}
+                  scores={}
+                  for ranking in (nr,sr):
+                      for rank,name in enumerate(ranking,1):
+                          scores[name]=scores.get(name,0)+1/(20+rank)
+                  if lexical:
+                      for name in scores:
+                          scores[name]+=0.04*len(q & tokens(claims[name]))/max(1,len(q))
+                  return sorted(scores,key=lambda n:(-scores[n],n))[:8]
+              cases=[
+                ("original_entanglement",query,{"relativity.entanglement"}),
+                ("original_history","When was special relativity formulated?",{"relativity.history"}),
+                ("original_capacity","Why can formal authority fail without implementation capacity?",{"haiti.mandate-capacity","oceans.authority-control"}),
+                ("original_observation","How does the finite speed of light affect observation of distant events?",{"relativity.observation"}),
+                ("transfer_capacity_generic","What is the difference between having legal standing or an official mandate and actually possessing the means to achieve its purpose?",{"haiti.mandate-capacity","oceans.authority-control"}),
+                ("transfer_rule_erosion","How did repeated exceptions undermine an international rule even when governments had not repealed it?",{"oceans.exception-erosion"}),
+                ("transfer_priors","When an instrument reports an unexpected observation, how can prior beliefs and possible measurement error affect interpretation?",{"knuth.bayesian-priors"}),
+                ("transfer_illumination","Why might the apparent size of the star matter when modeling illumination on a planet in a tight orbit?",{"knuth.illumination"}),
+                ("transfer_exploration","Why might an investigator deliberately leave the region around the best theory they have found so far?",{"knuth.exploration"}),
+                ("transfer_cost","Which continuing costs matter for keeping a medieval fort staffed and usable rather than merely building it?",{"castles.recurring-cost","castles.fiscal-support"}),
+                ("transfer_time","Why is the time a distant event is seen different from the time it happened?",{"relativity.observation"}),
+                ("transfer_learning","How did the interviewee describe using an AI system to spot a mathematical error and learn to recognize unfamiliar integrals?",{"knuth.ai-learning"}),
+              ]
+              results=[]
+              for label,question,expected in cases:
+                  n8=native(question,8); s5=ordered_hits(search(question,5))
+                  assert len(s5)==5
+                  n12=native(question,12); s12=ordered_hits(search(question,12))
+                  assert len(s12)==12
+                  glex=fusion(question,[],s12,True)[:5]
+                  d5=dense(question,5)
+                  clean5=dense(question,5,index="normalized",payloads=view)
+                  dual=fusion(question,d5,glex)[:5]
+                  assert len(dual)==5 and len(set(dual))==5
+                  rrf=fusion(question,n12,s12)
+                  lexical=fusion(question,n12,s12,True)
+                  union=lambda a,b: expected<=set(a)|set(b) and bool(expected&set(b))
+                  row={"case":label,"baseline8_5":union(n8,s5),"dense8_5":union(n8,d5),
+                       "gleann_lexical8_5":union(n8,glex),"gleann_lexical5":glex,
+                       "dual8_5":union(n8,dual),"dual5":dual,"clean8_5":union(n8,clean5),"clean5":clean5,
+                       "depth_only12_12":expected<=set(n12)|set(s12),"rrf8":expected<=set(rrf),"rrf_lexical8":expected<=set(lexical),
+                       "gray8":n8,"gleann5":s5,"dense5":d5,"gray12":n12,"gleann12":s12,"rrf":rrf,"rrf_lexical":lexical}
+                  results.append(row)
+                  print("RETRIEVAL_CASE "+json.dumps(row,sort_keys=True),flush=True)
+              with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=10) as res:
+                  model=next(m["digest"] for m in json.load(res)["models"] if m["name"]=="bge-m3:latest")
+              assert hashlib.sha256((pathlib.Path(os.environ["RUNNER_TEMP"])/"gen10.zip").read_bytes()).digest()==hashlib.sha256(archive).digest()
+              print("GEN10_NORMALIZED_VIEW_RECEIPT "+json.dumps({"run":os.environ["GITHUB_RUN_ID"],"commit":os.environ["GITHUB_SHA"],"artifact":15664682654,
+                  "archive_sha256":hashlib.sha256(archive).hexdigest(),"model_digest":model,"recovered":len(receipts),
+                  "strict_original_failures":[r["case"] for r in results[:4] if not r["baseline8_5"]],
+                  "dense_same_budget_original_failures":[r["case"] for r in results[:4] if not r["dense8_5"]],
+                  "dense_new_failures":[r["case"] for r in results[4:] if not r["dense8_5"]],
+                  "gleann_lexical_original_failures":[r["case"] for r in results[:4] if not r["gleann_lexical8_5"]],
+                  "gleann_lexical_new_failures":[r["case"] for r in results[4:] if not r["gleann_lexical8_5"]],
+                  "fusion_lexical_new_failures":[r["case"] for r in results[4:] if not r["rrf_lexical8"]],
+                  "strict_new_failures":[r["case"] for r in results[4:] if not r["baseline8_5"]],
+                  "dual_original_failures":[r["case"] for r in results[:4] if not r["dual8_5"]],
+                  "dual_transfer_failures":[r["case"] for r in results[4:] if not r["dual8_5"]],
+                  "normalized_original_failures":[r["case"] for r in results[:4] if not r["clean8_5"]],
+                  "normalized_transfer_failures":[r["case"] for r in results[4:] if not r["clean8_5"]],
+                  "predeclared_candidate_pass":all(r["clean8_5"] for r in results),
+                  "fusion_original_failures":[r["case"] for r in results[:4] if not r["rrf8"]],
+                  "fusion_lexical_original_failures":[r["case"] for r in results[:4] if not r["rrf_lexical8"]],
+                  "promotion":False},sort_keys=True))
+          PY
