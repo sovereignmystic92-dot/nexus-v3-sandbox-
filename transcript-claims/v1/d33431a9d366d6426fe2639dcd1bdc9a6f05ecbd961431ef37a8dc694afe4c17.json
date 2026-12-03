@@ -1,0 +1,14 @@
+{
+  "worker": "Nexus Transcript Processing",
+  "authorization": "November 28 standing backlog authorization, readiness queue 4258c067daa481348fa6eb0ef4957529, Rule 16",
+  "notion_page_id": "4258c067daa4812ab0d0d3a993fcfbb9",
+  "video_id": "Ah5JWmGc1AQ",
+  "revision": "2026-11-27T17:47:44.875Z",
+  "raw_sha256": "89cdad635b857a6904ea6c8a80939476d3bf0a953466d4eb834d477f1c74a894",
+  "analysis_sha256": "048625630a2ee0d0c2ab5a688498198ddd2503ad7f6c8cc6807b6ec039c2d6c9",
+  "destination": "Nexus Output — Secret Societies, Pledging, and Generational Curses: Loyalty, Evidence, and Accountability",
+  "account": "01a0b33e-deda-d7a5-dcf5-faeae65b486f",
+  "parent": "Nexus Runtime — Cortex Output Promotion",
+  "parent_id": "module_01m3aqax434y0j3dwyhs66mac7",
+  "dependencies": []
+}
