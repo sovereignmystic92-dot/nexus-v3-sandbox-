@@ -1,0 +1,14 @@
+{
+  "worker": "Nexus Transcript Processing",
+  "authorization": "November 28 standing backlog authorization, readiness queue 4258c067daa481348fa6eb0ef4957529, Rule 16",
+  "notion_page_id": "4258c067daa48189afddd3fa475317a8",
+  "video_id": "M4ZisaRuGn4",
+  "revision": "2026-11-27T22:22:15.614Z",
+  "raw_sha256": "ad61e333c5eb67f2687ee3965f92859ffa2e1893971ab3ea06a5c63ab3d49d6e",
+  "analysis_sha256": "88fc738cacddcbc156e971b07759c52405b59dc85d750b839996ee04674b24ac",
+  "destination": "Nexus Output — Antimatter: Evidence and the Matter–Antimatter Asymmetry",
+  "account": "01a0b33e-deda-d7a5-dcf5-faeae65b486f",
+  "parent": "Nexus Runtime — Cortex Output Promotion",
+  "parent_id": "module_01m3aqax434y0j3dwyhs66mac7",
+  "dependencies": []
+}
