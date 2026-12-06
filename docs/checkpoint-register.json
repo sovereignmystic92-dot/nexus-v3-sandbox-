@@ -299,7 +299,7 @@
         {
           "evidence_id": "CP05-NON-CORTEX-20261108",
           "definition_version": "owner-cp05-non-cortex-2026-11-08",
-          "source_sha": "9522de955517537abfc61382a4fdbab7d2b12bfc",
+          "source_sha": "98080c67343a14d41eb8b9b477969878c51a6b64",
           "run_url": "https://github.com/sovereignmystic92-dot/nexus-v3-sandbox-/actions/runs/42552820181",
           "scope": "Already tested non-Cortex synthetic fixture and destination-binding scope only.",
           "assessment": "Historical owner scope amendment; no new execution or independent review claimed.",
