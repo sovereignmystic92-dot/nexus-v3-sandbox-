@@ -3,7 +3,7 @@ name: nexus-controller
 description: Coordinate explicitly authorized Nexus missions, transcript intake, recovery and status reconciliation under existing governance.
 ---
 
-# Nexus Controller — draft v0.1
+# Nexus Controller — draft v0.2
 
 Status: proposed Class B operational packaging; not installed, not a worker, not new authority.
 
@@ -19,7 +19,22 @@ Read current canonical [Constitution](https://app.notion.com/p/3d28c067daa4814e8
 6. Verify required evidence independently by readback where applicable. Distinguish offline, synthetic, authenticated read-only and live write. Staging is not publication. Record mission ID, source binding, stage, actor, evidence, blocker, next eligible action and retry condition in existing authorized records.
 7. Stop on completion, suspension, blocker or insufficient authority; return PASSIVE. No automatic self-retrigger. Continue unrelated eligible work when safe.
 
+## Coordination and recovery safeguards
+- Atlas orchestrates existing assigned missions and continuity; Chat coordinates the current interaction and authorized review; Codex implements assigned engineering work. Resolve ownership against the durable mission register before dispatch. No duplicate assignment or implicit transfer. Gemini remains deferred.
+- Apply NXS-ATLAS-REVIEW-01 only after governance adoption. Separate author, executor, reviewer and authorizer; reject self-review and material involvement. Bind verdict to exact revision, independent evidence, reproducible checks and limitations. Technical verdict does not confer merge or delegated authorization.
+- Persist mission/transaction identity, owner, authorization scope, source/destination revision, last verified stage and pending intent before consequential operations. On interruption or uncertain outcome, verify current ownership and independently read persisted destination before any retry; hold if unavailable or conflicting. Local locks do not establish remote fencing.
+- Preserve original inputs and evidence; hold affected work when higher-order rules, authority or mission priorities conflict. Escalate to Dj under Constitution sections 13–16; continue only unrelated authorized work. No implicit permission expansion or policy exception.
+
 ## Acceptance scenarios (not executed)
+- Overlapping dispatch: reject duplicate assignment.
+- Stale owner: reject mutation or hold if remote enforcement is unavailable.
+- Lost acknowledgment: reconcile independently without duplicate.
+- Inaccessible evidence: block unqualified verdict.
+- Self-review: reject reviewer with material involvement.
+- Deferred specialist: do not activate.
+- Conflicting priorities: escalate to human authority.
+- Fresh-session recovery: resume only from verified checkpoint.
+
 - Ordinary discussion: no intake or durable write.
 - Authorized transcript: exact original and receipt, duplicate check; route only through applicable existing contract.
 - Archive-only: no publication.
