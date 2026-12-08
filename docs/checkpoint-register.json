@@ -257,13 +257,13 @@
       "title": "Synthetic fixture and destination binding",
       "source_mapping": "C5",
       "definition_state": "ACCEPTED",
-      "status": "PARTIALLY_VERIFIED",
-      "status_reason": "Malformed provider observations and invalid destination types now hold before mutation; existing pinned-root guard and legacy write exclusion retained. Identity/grants deferred by owner. Safe creation/enrollment, complete host routing and guarded live update evidence remain open; CP05 is not complete.",
-      "pass_requirement": "Every operation binds immutable synthetic IDs, verified account/root markers and allowlisted destinations; wrong account/destination is denied before mutation.",
-      "required_evidence": "Positive and negative fixture routing tests and independently fetched identity/destination evidence.",
+      "status": "PASSED",
+      "status_reason": "Owner-approved bounded non-Cortex synthetic fixture and destination binding; excluded requirements remain unverified.",
+      "pass_requirement": "Within the already tested single-worker non-Cortex synthetic fixture path, bind source and intended destination, reject mismatches before mutation, independently read back saved state and preserve idempotent pause/resume/replay.",
+      "required_evidence": "Explicit owner acceptance and canonical audit readback with retained bounded non-Cortex fixture/destination evidence; distinguish live Notion, supervised Chat–Cortex and offline evidence.",
       "dependencies": [],
       "assessed_revision": "709a4d39d1c0058d3f4dc8c8832025ad324d55b5",
-      "scope": "Foundation sandbox control including the host/external surfaces named in the requirement.",
+      "scope": "Owner-accepted already tested single-worker non-Cortex synthetic fixture and destination binding only. Excludes direct GitHub-to-Cortex installation identity, effective grants, transport, general host routing and unrestricted creation/enrollment.",
       "evidence": [
         {
           "evidence_id": "main-40135860508-CP05",
@@ -295,14 +295,26 @@
             "No live bound-update validation, provider grant enforcement or safe creation enrollment.",
             "Current source SHA is the inspected base; changed candidate source/CI is recorded by its PR."
           ]
+        },
+        {
+          "evidence_id": "CP05-NON-CORTEX-20261108",
+          "definition_version": "owner-cp05-non-cortex-2026-11-08",
+          "source_sha": "98080c67343a14d41eb8b9b477969878c51a6b64",
+          "run_url": "https://github.com/sovereignmystic92-dot/nexus-v3-sandbox-/actions/runs/42552820181",
+          "scope": "Already tested non-Cortex synthetic fixture and destination-binding scope only.",
+          "assessment": "Historical owner scope amendment; no new execution or independent review claimed.",
+          "limitations": [
+            "Direct runner-to-Cortex authentication, installation/effective grants and unattended transport deferred and unverified.",
+            "General host routing and unrestricted creation/enrollment not certified."
+          ]
         }
       ],
       "blockers": [
         "Authenticated caller/permissions verification deferred, not passed.",
         "Guarded live update, safe creation/enrollment and full host routing assurance are not demonstrated; direct tool access lies outside this guard."
       ],
-      "accepted_by": null,
-      "accepted_at": null,
+      "accepted_by": "Repository owner; decision CP05-NON-CORTEX-20261108",
+      "accepted_at": "2026-11-08",
       "history": [
         {
           "previous_status": "NOT_TESTED",
@@ -326,12 +338,20 @@
           "assessor": "ChatGPT author",
           "evidence_reference": "docs/cp05-deferred-cp08-followthrough.md",
           "reason": "Malformed provider observations and invalid destination types now hold before mutation; existing pinned-root guard and legacy write exclusion retained. Identity/grants deferred by owner. Safe creation/enrollment, complete host routing and guarded live update evidence remain open; CP05 is not complete."
+        },
+        {
+          "previous_status": "PARTIALLY_VERIFIED",
+          "new_status": "PASSED",
+          "assessor": "Repository owner",
+          "observed_at": "2026-11-08",
+          "evidence_reference": "CP05-NON-CORTEX-20261108; run 42552820181; PR284 and PR285",
+          "reason": "Owner-approved bounded non-Cortex synthetic fixture and destination binding; excluded requirements remain unverified."
         }
       ],
       "dependency_assessment": {
         "assessed_by": "ChatGPT author assessor",
         "assessed_at": "2026-10-24T22:03:59Z",
-        "disposition": "Requirement retains the recorded blockers; no pass inferred from dependency deferral."
+        "disposition": "Prior blockers retained outside amended scope; no pass inferred from deferral."
       },
       "deferred_requirements": [
         {
@@ -339,18 +359,128 @@
           "disposition": "DEFERRED_BY_OWNER",
           "reason": "Owner requested finishing other sandbox work and proceeding to the next gate; identity/grants remain required before unattended or production writes.",
           "authorization": "Current conversation: finish everything else within this gate and leave that deferred, then move to the next gate."
+        },
+        {
+          "requirement": "Direct GitHub runner to Cortex authentication, installation/effective grants and unattended transport",
+          "disposition": "DEFERRED_BY_OWNER",
+          "reason": "CP05-NON-CORTEX-20261108; reopen for direct runner calls, changed actor/account/destination, unattended writes or binding/readback failure."
         }
       ],
       "final_disposition": {
-        "assessment": "REVIEWED_EXCEPTION_DEFERRED",
+        "assessment": "OWNER_SCOPED_PASS",
         "owner": "Repository owner; ChatGPT records evidence but is not independent human auditor",
         "remaining_requirement": [
           "Authenticated caller/permissions verification deferred, not passed.",
           "Guarded live update, safe creation/enrollment and full host routing assurance are not demonstrated; direct tool access lies outside this guard."
         ],
-        "reopen_when": "Enabling creation/enrollment, new fixtures/accounts, guarded live updates or any production routing.",
-        "constraint": "Status remains PARTIALLY_VERIFIED; not converted to PASSED by assessment closure."
-      }
+        "reopen_when": "Enabling creation/enrollment, new fixtures/accounts, guarded live updates or any production routing. Also direct GitHub-to-Cortex calls, changed actor/account/destination, unattended writes or binding/readback failure.",
+        "constraint": "PASSED only in amended non-Cortex scope; original broader requirements and blockers remain unverified. Excluded requirements remain open; no new execution."
+      },
+      "requirement_history": [
+        {
+          "id": "CP05",
+          "title": "Synthetic fixture and destination binding",
+          "source_mapping": "C5",
+          "definition_state": "ACCEPTED",
+          "status": "PARTIALLY_VERIFIED",
+          "status_reason": "Malformed provider observations and invalid destination types now hold before mutation; existing pinned-root guard and legacy write exclusion retained. Identity/grants deferred by owner. Safe creation/enrollment, complete host routing and guarded live update evidence remain open; CP05 is not complete.",
+          "pass_requirement": "Every operation binds immutable synthetic IDs, verified account/root markers and allowlisted destinations; wrong account/destination is denied before mutation.",
+          "required_evidence": "Positive and negative fixture routing tests and independently fetched identity/destination evidence.",
+          "dependencies": [],
+          "assessed_revision": "709a4d39d1c0058d3f4dc8c8832025ad324d55b5",
+          "scope": "Foundation sandbox control including the host/external surfaces named in the requirement.",
+          "evidence": [
+            {
+              "evidence_id": "main-40135860508-CP05",
+              "definition_version": "proposal-1",
+              "source_sha": "709a4d39d1c0058d3f4dc8c8832025ad324d55b5",
+              "run_url": "https://github.com/sovereignmystic92-dot/nexus-v3-sandbox-/actions/runs/40135860508",
+              "artifact_reference": "docs/checkpoint-evidence-main-709a4d3.json",
+              "case_ids": [],
+              "assessment": "Local fixture markers, immutable binding and destination denial have passing tests. Host/operator account and synthetic classification assurance remain incomplete.",
+              "limitations": [
+                "Author evidence mapping, not independent human review.",
+                "Proposed mapping not adopted; historical 8/19 identities unresolved."
+              ]
+            },
+            {
+              "evidence_id": "cp05-transport-integration-20261024",
+              "definition_version": "proposal-1",
+              "source_sha": "bcda0c9068638b6da459ad86ded170c639155718",
+              "scope": "Offline adapter/transport integration and source-path inventory; no new live provider writes.",
+              "observed_at": "2026-10-24T23:44:03.737Z",
+              "operator": "ChatGPT author assessor",
+              "artifact_reference": "docs/cp05-transport-integration.md",
+              "actual": "210 local tests passed. Existing-fixture update/repeat preserved identity with one offline write; wrong root owner withheld verification with zero writes. Legacy create/update invoked no provider callback. C05/C06/C11 historical probes were inspected and retain the old read-only bridge.",
+              "operation_outcome": "SUCCEEDED",
+              "protocol_verdict": "PARTIALLY_VERIFIED",
+              "limitations": [
+                "No authenticated caller/account identity proof.",
+                "Direct host connector access and arbitrary supplied transports are outside this Python guard.",
+                "No live bound-update validation, provider grant enforcement or safe creation enrollment.",
+                "Current source SHA is the inspected base; changed candidate source/CI is recorded by its PR."
+              ]
+            }
+          ],
+          "blockers": [
+            "Authenticated caller/permissions verification deferred, not passed.",
+            "Guarded live update, safe creation/enrollment and full host routing assurance are not demonstrated; direct tool access lies outside this guard."
+          ],
+          "accepted_by": null,
+          "accepted_at": null,
+          "history": [
+            {
+              "previous_status": "NOT_TESTED",
+              "new_status": "PARTIALLY_VERIFIED",
+              "assessor": "ChatGPT author assessment",
+              "evidence_reference": "docs/checkpoint-evidence-main-709a4d3.json",
+              "reason": "Local fixture markers, immutable binding and destination denial have passing tests. Host/operator account and synthetic classification assurance remain incomplete.",
+              "observed_at": "2026-10-24T21:49:01.860318+00:00"
+            },
+            {
+              "previous_status": "PARTIALLY_VERIFIED",
+              "new_status": "PARTIALLY_VERIFIED",
+              "assessor": "ChatGPT author assessor",
+              "observed_at": "2026-10-24T23:44:03.737Z",
+              "evidence_reference": "docs/cp05-transport-integration.md",
+              "reason": "Pinned-root existing-fixture guard and adapter integration tests pass; legacy unbound create/update calls now stop before the provider callback. Authenticated caller/account identity, full host routing and intended creation/enrollment assurance remain incomplete."
+            },
+            {
+              "previous_status": "PARTIALLY_VERIFIED",
+              "new_status": "PARTIALLY_VERIFIED",
+              "assessor": "ChatGPT author",
+              "evidence_reference": "docs/cp05-deferred-cp08-followthrough.md",
+              "reason": "Malformed provider observations and invalid destination types now hold before mutation; existing pinned-root guard and legacy write exclusion retained. Identity/grants deferred by owner. Safe creation/enrollment, complete host routing and guarded live update evidence remain open; CP05 is not complete."
+            }
+          ],
+          "dependency_assessment": {
+            "assessed_by": "ChatGPT author assessor",
+            "assessed_at": "2026-10-24T22:03:59Z",
+            "disposition": "Requirement retains the recorded blockers; no pass inferred from dependency deferral."
+          },
+          "deferred_requirements": [
+            {
+              "requirement": "Authenticated caller/account identity and provider-enforced effective permissions",
+              "disposition": "DEFERRED_BY_OWNER",
+              "reason": "Owner requested finishing other sandbox work and proceeding to the next gate; identity/grants remain required before unattended or production writes.",
+              "authorization": "Current conversation: finish everything else within this gate and leave that deferred, then move to the next gate."
+            }
+          ],
+          "final_disposition": {
+            "assessment": "REVIEWED_EXCEPTION_DEFERRED",
+            "owner": "Repository owner; ChatGPT records evidence but is not independent human auditor",
+            "remaining_requirement": [
+              "Authenticated caller/permissions verification deferred, not passed.",
+              "Guarded live update, safe creation/enrollment and full host routing assurance are not demonstrated; direct tool access lies outside this guard."
+            ],
+            "reopen_when": "Enabling creation/enrollment, new fixtures/accounts, guarded live updates or any production routing.",
+            "constraint": "Status remains PARTIALLY_VERIFIED; not converted to PASSED by assessment closure."
+          },
+          "definition_version": "proposal-1",
+          "disposition": "Preserved broader requirement and PARTIALLY_VERIFIED disposition; excluded requirements remain unverified."
+        }
+      ],
+      "definition_version": "owner-cp05-non-cortex-2026-11-08"
     },
     {
       "id": "CP06",
@@ -1670,7 +1800,7 @@
   "assessment_summary": {
     "definition_acceptance": "ACCEPTED",
     "historical_reconciliation": "Historical aggregate preserved but superseded for scoring; original identities remain UNRESOLVED",
-    "accepted_pass_count": 13,
+    "accepted_pass_count": 14,
     "total_count": 19,
     "passed_checkpoint_ids": [
       "CP07",
@@ -1685,12 +1815,13 @@
       "CP18",
       "CP06",
       "CP08",
-      "CP10"
+      "CP10",
+      "CP05"
     ],
-    "partially_verified_count": 4,
+    "partially_verified_count": 3,
     "blocked_count": 2,
-    "status_adjudication": "13/19 adopts owner-revised CP08 sandbox-only closure and CP10 second-AI evidence review; independent human assurance still NOT established.",
-    "warning": "MIXED-SCOPE COUNT: CP08 narrowed to single-worker synthetic sandbox; CP10 changed to second-AI evidence review. Neither implies original broader guarantees. Full foundation acceptance BLOCKED and production NOT_AUTHORIZED."
+    "status_adjudication": "14/19 includes owner-scoped CP05 non-Cortex, CP08 sandbox and CP10 second-AI review; independent human assurance not established.",
+    "warning": "MIXED-SCOPE COUNT: CP08 narrowed to single-worker synthetic sandbox; CP10 changed to second-AI evidence review. Neither implies original broader guarantees. Full foundation acceptance BLOCKED and production NOT_AUTHORIZED. CP05 excludes direct runner-to-Cortex and broader routing/identity assurance."
   },
   "definition_acceptance": {
     "accepted_by": "Repository owner via current conversation",
@@ -1733,6 +1864,15 @@
       "authorization": "Owner: let cp10 be checked by a second a.i. as long as the list is checked off and verified.",
       "definition_version": "owner-ai-review-2026-10-26",
       "scope": "Bounded sandbox evidence review only; no production activation or independent human assurance.",
+      "prior_requirement_preserved": true,
+      "score_change": 1
+    },
+    {
+      "id": "CP05-NON-CORTEX-20261108",
+      "checkpoint": "CP05",
+      "definition_version": "owner-cp05-non-cortex-2026-11-08",
+      "authorization": "Owner decision dated 2026-11-08; close CP05 outside Cortex and defer Cortex requirement.",
+      "scope": "Already tested non-Cortex synthetic fixture and destination-binding scope only.",
       "prior_requirement_preserved": true,
       "score_change": 1
     }
