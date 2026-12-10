@@ -17,7 +17,7 @@ jobs:
       - name: Test CP05 identity probe without credentials or network
         run: python3 -m unittest discover -s tests -p test_cp05_socra_installed_principal_identity.py -v
   installed-principal-identity:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
