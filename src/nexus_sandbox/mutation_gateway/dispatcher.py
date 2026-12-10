@@ -3,6 +3,7 @@
 No credentials, native engines, grant issuance or automatic activation.
 """
 from .cortex_bridge import GuardedRequest
+from .native_bindings import plan_native, validate_payload
 
 
 def execute_gateway_supervised(*, secure_host, read, permit, **kwargs):
@@ -31,5 +32,7 @@ def dispatch_native(*, secure_host, operation, op, target, epoch, payload):
     """
     if operation not in NATIVE_ROUTES:
         raise PermissionError('Unsupported native operation')
+    payload = validate_payload(operation, payload)
+    plan_native(operation, payload)  # Reject incompatible method arguments before reservation.
     return secure_host.dispatch(op=op, target=target, epoch=epoch,
                                route=NATIVE_ROUTES[operation], payload=payload)
