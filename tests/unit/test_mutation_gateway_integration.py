@@ -164,13 +164,16 @@ print('fresh-process readback matched')
 
     def test_native_dispatch_uses_original_host_intent(self):
         self.g.registry = RouteRegistry({'forge.ingest':'forge'})
-        self.host.authorize('native1', self.r, *self.principal, 1, 'forge.ingest', {'synthetic':True})
+        payload = dict(schema='nexus.native-operation.v1',operation='fact.create',
+                       source_bindings=[dict(id='fixture',revision='r1',sha256='a'*64)],
+                       native=dict(agent_id='fixture',subject='fixture',text='synthetic',source='fixture',quote='synthetic'))
+        self.host.authorize('native1', self.r, *self.principal, 1, 'forge.ingest', payload)
         dispatch_native(secure_host=self.host, operation='fact.create', op='native1',
-                        target='recovery-destination', epoch=1, payload={'synthetic':True})
+                        target='recovery-destination', epoch=1, payload=payload)
         self.assertEqual(self.g.state('native1'), ('UNCERTAIN',))
         with self.assertRaises(PermissionError):
             dispatch_native(secure_host=self.host, operation='fact.create', op='native1',
-                            target='recovery-destination', epoch=1, payload={'synthetic':True})
+                            target='recovery-destination', epoch=1, payload=payload)
 
     def test_actual_supervised_entrypoint_preserves_gate_and_single_create(self):
         import test_quality_supervised_host
