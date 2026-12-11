@@ -14,7 +14,8 @@ from .gateway import digest, transaction
 
 def provision_runtime(*, gateway, resources, principal, cortex_read, cortex_send,
                       native_send, grants, supervised_jobs=None, assessments=None,
-                      provenance_adapter=None, provenance_jobs=None, historical_jobs=None):
+                      provenance_adapter=None, provenance_jobs=None, historical_jobs=None,
+                      unified_jobs=None, legacy_reader=None, native_readback=None):
     """TRUSTED provisioning only; all callbacks/authority remain host-owned.
 
     grants/native payloads and supervised_jobs must already have owner authority.
@@ -39,7 +40,8 @@ def provision_runtime(*, gateway, resources, principal, cortex_read, cortex_send
         if provenance_adapter.path!=gateway.path:
             raise PermissionError('Existing host gateway journal required')
     granted = freeze(grants)
-    sets=[set(jobs),set(granted),set(provenance_jobs),set(historical_jobs)]
+    unified_jobs=freeze(unified_jobs or {})
+    sets=[set(jobs),set(granted),set(provenance_jobs),set(historical_jobs),set(unified_jobs)]
     if sum(map(len,sets))!=len(set().union(*sets)):
         raise PermissionError('Operation IDs must be unique across all kinds')
     for key, job in jobs.items():
@@ -100,6 +102,65 @@ def provision_runtime(*, gateway, resources, principal, cortex_read, cortex_send
         worker,account = principal()
         retain_authorization(op,resolve(job['target']),worker,account,job['epoch'],'host.create',job['payload'])
 
+    unified_native={job.get("native_operation") for job in unified_jobs.values()} - {None}
+    unified=None
+    if unified_jobs:
+        from ..unified_nexus import UnifiedNexus
+        from ..evidence_reader import require_reader
+        from ..provenance_adapter import canonical,checksum
+        def native_step(op,snapshot,first):
+            # Only existing host native grants; no implicit custody or authority.
+            if op not in granted:raise PermissionError('Native operation not authorized')
+            require_reader(native_readback,'native_operation_readback')
+            grant=granted[op];payload=grant['payload']
+            pins=sorted([dict(id=s['source_id'],revision=s['revision'],sha256=s['archive_sha256'])
+                         for s in snapshot['sources'].values()],key=lambda s:canonical(s))
+            if sorted(payload['source_bindings'],key=lambda s:canonical(s))!=pins:
+                raise PermissionError('Cross-component source binding mismatch')
+            primary=snapshot['sources'][snapshot['roles']['primary']]
+            n=payload['native']
+            if grant['operation']=='checkpoint.create':
+                if n['state']!=dict(nexus_source_snapshot=snapshot):
+                    raise PermissionError('Checkpoint handoff bytes/limitations mismatch')
+            elif grant['operation']=='fact.create':
+                if (n['text']!=primary['text'] or n['quote']!=primary['text']
+                        or n['source']!=canonical(snapshot)):
+                    raise PermissionError('Fact handoff bytes/limitations mismatch')
+            else:raise PermissionError('Unified ingestion requires exact checkpoint or fact grant')
+            resource=resolve(grant['target']);worker,account=principal()
+            route=plan_native(grant['operation'],payload)['route']
+            binding=digest([resource.key(),worker,account,grant['epoch'],route,digest(payload)])
+            with transaction(gateway.path) as db:
+                retained=db.execute('SELECT target,binding,state FROM ops WHERE id=?',(op,)).fetchone()
+            if retained is None:
+                if not first:return dict(state='HELD',reason='INTERRUPTED_BEFORE_GATEWAY_RESERVATION_REVIEW_REQUIRED')
+                try:dispatch_native(secure_host=host,op=op,**grant)
+                except Exception:pass  # Read original journal; never resend after an uncertain result.
+            elif retained[:2]!=(resource.key(),binding):
+                raise PermissionError('Retained native operation mismatch')
+            def observe(operation,target):return native_readback(operation,target)
+            state=gateway.state(op)
+            if state==('UNCERTAIN',):
+                try:gateway.reconcile(op=op,target=resource.key(),worker=worker,account=account,
+                    epoch=grant['epoch'],route=route,expected_digest=digest(payload),observe=observe)
+                except PermissionError:
+                    # Another exact retry may have committed the verified receipt.
+                    if gateway.state(op)!=('VERIFIED',):raise
+            if gateway.state(op)!=('VERIFIED',):return dict(state='HELD',reason='NATIVE_DISPATCH_NOT_VERIFIED')
+            # Require independently authenticated fresh destination evidence even
+            # when the original gateway has a retained completion receipt.
+            evidence=observe(op,resource.key())
+            with transaction(gateway.path) as db:
+                saved=db.execute('SELECT receipt FROM evidence WHERE op=?',(op,)).fetchone()
+                current=db.execute('SELECT worker,account,epoch FROM custody WHERE target=?',(resource.key(),)).fetchone()
+            if (saved is None or json.loads(saved[0])!=evidence
+                    or current!=(worker,account,grant['epoch'])):
+                raise PermissionError('Native receipt/custody readback mismatch')
+            return dict(state='COMPLETED',native_operation=op,receipt=evidence,
+                        native_reader= native_readback.identity(),source_snapshot_sha256=checksum(snapshot))
+        unified=UnifiedNexus(gateway=gateway,jobs=unified_jobs,provenance=provenance_adapter,
+                            legacy_reader=legacy_reader,native_step=native_step)
+
     def pairs(items):
         value = {}
         for k,v in items:
@@ -121,7 +182,9 @@ def provision_runtime(*, gateway, resources, principal, cortex_read, cortex_send
         kind,op=request['kind'],request['operation_id']
         if type(kind) is not str or type(op) is not str:
             raise PermissionError('Invalid operation selector')
-        if kind=='native' and op in granted:
+        if kind in ('nexus','nexus_read') and unified is not None and op in unified_jobs:
+            result=unified.run(op) if kind=='nexus' else unified.retrieve(op)
+        elif kind=='native' and op in granted and op not in unified_native:
             grant=granted[op]
             result=dispatch_native(secure_host=host,op=op,**grant)
         elif kind=='supervised' and op in jobs:
