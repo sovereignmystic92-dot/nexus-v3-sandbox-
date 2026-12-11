@@ -65,7 +65,8 @@ class ProvenanceAdapter:
         if set(job)!={'roles','expected_sources','claims','comparison'}:
             raise ProvenanceHeld('Exact host job required')
         roles=job['roles']
-        if type(roles) is not list or any(type(x) is not dict or set(x)!={'role','native_id'} for x in roles):
+        if type(roles) is not list or any(type(x) is not dict or set(x)!={'role','native_id'}
+                or any(type(v) is not str or not v for v in x.values()) for x in roles):
             raise ProvenanceHeld('Explicit source roles required')
         labels=[x['role'] for x in roles]
         expected_roles={'primary'} if job['comparison'] is None else {'primary','comparison_left','comparison_right'}
@@ -135,6 +136,8 @@ class ProvenanceAdapter:
         return job,verified,{r['role']:r['native_id'] for r in roles}
 
     def assess(self, operation, job):
+        if type(operation) is not str or not operation.strip() or len(operation)>256:
+            raise ProvenanceHeld('Stable bounded assessment operation ID required')
         from .combined_knowledge import prepare_tiered
         from .provenance_timeline import compare_source_roles
         job,verified,roles=self.verify_inputs(job)
