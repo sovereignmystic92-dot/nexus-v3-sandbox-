@@ -14,12 +14,17 @@ REQUIRED = {"source_url", "source_revision", "document_id", "transcript", "expec
 
 
 def prepare_source_receipt(envelope):
-    if not isinstance(envelope, dict) or set(envelope) != REQUIRED:
+    if not isinstance(envelope, dict) or set(envelope) not in (REQUIRED, REQUIRED | {"provenance_track"}):
         raise CSFValidationError("exact source envelope fields required")
     url = envelope["source_url"]
     revision = envelope["source_revision"]
     digest = envelope["expected_sha256"]
-    if not isinstance(url, str) or not url.startswith("https://app.notion.com/p/"):
+    legacy = envelope.get("provenance_track") == "legacy_available_capture"
+    if "provenance_track" in envelope and not legacy:
+        raise CSFValidationError("unknown provenance track")
+    if legacy and revision != "available-content-sha256:" + str(digest):
+        raise CSFValidationError("legacy capture token must bind exact available bytes")
+    if not isinstance(url, str) or (not legacy and not url.startswith("https://app.notion.com/p/")):
         raise CSFValidationError("canonical Notion source URL required")
     if not isinstance(revision, str) or not revision.strip():
         raise CSFValidationError("source revision required")
@@ -36,6 +41,7 @@ def prepare_source_receipt(envelope):
         raise CSFValidationError("segmentation digest mismatch")
     return {
         "status": "READ_ONLY_SOURCE_PREPARED",
+        "provenance_track": "legacy_available_capture" if legacy else "forward_archive",
         "source_url": url,
         "source_revision": revision,
         "document_id": source["document_id"],
