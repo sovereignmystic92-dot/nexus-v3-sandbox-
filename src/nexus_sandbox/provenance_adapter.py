@@ -9,6 +9,7 @@ from hashlib import sha256
 import json
 import re
 from .mutation_gateway.gateway import transaction
+from .evidence_reader import require_reader,ReaderHeld
 
 
 class ProvenanceHeld(PermissionError):
@@ -40,9 +41,11 @@ class VerifiedSource:
     source_class: str
     evidence_ref: str
     revision_resolution: str
+    reader_binding_sha256: str = ''
+    available_record: dict = None
 
     def receipt(self):
-        return {k:v for k,v in vars(self).items() if k!='text'}
+        return {k:v for k,v in vars(self).items() if k not in ('text','available_record')}
 
 
 class ProvenanceAdapter:
@@ -61,6 +64,14 @@ class ProvenanceAdapter:
                        'snapshot TEXT NOT NULL, state TEXT NOT NULL, receipt TEXT)')
 
     def verify_inputs(self, job):
+        try:
+            readers=[require_reader(self.read_native,'native_record'),
+                     require_reader(self.resolve_provenance,'provenance_binding'),
+                     require_reader(self.read_archive,'archive_revision')]
+            if len({r['reader_id'] for r in readers})!=3:
+                raise ReaderHeld('Independent reader roles required')
+        except ReaderHeld:raise ProvenanceHeld('Reader authentication/independence unavailable') from None
+        reader_binding=checksum(readers)
         job=json.loads(canonical(job))
         if set(job)!={'roles','expected_sources','claims','comparison'}:
             raise ProvenanceHeld('Exact host job required')
@@ -104,6 +115,7 @@ class ProvenanceAdapter:
             if not revision:
                 if self.recover_revision is None:
                     raise ProvenanceHeld('Historical revision missing')
+                require_reader(self.recover_revision,'contemporaneous_revision')
                 candidates=evidence_read(self.recover_revision,native_id,body_sha,binding.get('source_id'))
                 if (type(candidates) is not list or len(candidates)!=1
                         or type(candidates[0]) is not dict):
@@ -129,7 +141,7 @@ class ProvenanceAdapter:
             try:text=archived['raw'].decode('utf-8')
             except UnicodeError:raise ProvenanceHeld('Archive is not exact UTF-8') from None
             verified[native_id]=VerifiedSource(native_id,body_sha,*pin,text,archived['url'],pins[pin],
-                                              binding['evidence_ref'],resolution)
+                                              binding['evidence_ref'],resolution,reader_binding)
         actual={(v.source_id,v.revision,v.archive_sha256) for v in verified.values()}
         if actual!=set(pins):
             raise ProvenanceHeld('Extra or missing verified source')
@@ -150,16 +162,17 @@ class ProvenanceAdapter:
             if row is not None:
                 if row[0:2]!=(input_sha,raw):raise ProvenanceHeld('Changed verified assessment input')
                 if row[2]=='COMPLETE':
-                    receipt=json.loads(row[3]);saved=receipt.pop('sha256')
-                    if checksum(receipt)!=saved:raise ProvenanceHeld('Corrupt retained receipt')
-                    return dict(receipt,sha256=saved)
+                    return self._completion(row[3],operation,input_sha)
             else:
                 db.execute('INSERT INTO provenance_assessments VALUES(?,?,?,?,NULL)',
                            (operation,input_sha,raw,'VERIFIED_INPUTS'))
         with transaction(self.path) as db:
-            if db.execute('SELECT input_sha,snapshot,state FROM provenance_assessments WHERE operation=?',
-                          (operation,)).fetchone()!=(input_sha,raw,'VERIFIED_INPUTS'):
+            retained=db.execute('SELECT input_sha,snapshot,state,receipt FROM provenance_assessments WHERE operation=?',
+                                (operation,)).fetchone()
+            if retained is None or retained[:2]!=(input_sha,raw):
                 raise ProvenanceHeld('Input journal readback mismatch')
+            if retained[2]=='COMPLETE':return self._completion(retained[3],operation,input_sha)
+            if retained[2:]!=('VERIFIED_INPUTS',None):raise ProvenanceHeld('Input journal state mismatch')
         if self.after_verified_inputs is not None:self.after_verified_inputs()
         primary=verified[roles['primary']]
         envelope=dict(document_id=primary.source_id,source_revision=primary.revision,
@@ -182,13 +195,24 @@ class ProvenanceAdapter:
                 raise ProvenanceHeld('Assessment receipt readback mismatch')
         return receipt
 
+    @staticmethod
+    def _completion(raw,operation,input_sha):
+        try:
+            receipt=json.loads(raw);saved=receipt.pop('sha256')
+            if (checksum(receipt)!=saved or receipt.get('operation')!=operation
+                    or receipt.get('input_sha256')!=input_sha):raise ValueError()
+            return dict(receipt,sha256=saved)
+        except (ValueError,TypeError,KeyError):raise ProvenanceHeld('Corrupt or unbound retained receipt') from None
+
     def historical_citations(self, expected_lineage):
         """Exact retired/current ID + native-version lookup, never current search.
 
         None from read_historical means confirmed unavailable for that exact
         version, not a search miss. Native token and plain content digest differ.
         """
-        if self.read_historical is None:raise ProvenanceHeld('Protected historical reader unavailable')
+        try:require_reader(self.read_historical,'historical_exact')
+        except ReaderHeld:
+            return dict(status='UNAVAILABLE',reason='AUTHENTICATED_EXACT_VERSION_CAPABILITY_UNAVAILABLE',provider_writes=0)
         specs=json.loads(canonical(expected_lineage))
         if type(specs) is not list or not specs:raise ProvenanceHeld('Nonempty exact historical lineage required')
         ids=[];records=[]
