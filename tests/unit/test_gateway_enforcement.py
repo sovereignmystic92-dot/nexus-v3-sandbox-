@@ -154,35 +154,10 @@ class EnforcementTests(unittest.TestCase):
         self.assertEqual(json.loads(handle(request))['create_requests'],0)
         self.assertEqual(f.calls.count('cortex_create'),1)
 
-    def test_pr397_assessment_compatibility_has_no_write_path(self):
-        text='A synthetic illustrative source.'
-        envelope=dict(document_id='fixture',source_revision='r1',
-                      expected_sha256=hashlib.sha256(text.encode()).hexdigest(),transcript=text,
-                      source_url='https://app.notion.com/p/synthetic')
-        claims={'one':dict(segment_id='seg-0001',assertion='A bounded synthetic illustration.',
-                          domain_id='gov_coordination',claim_type='scenario',systemic_role='resilience_factor',
-                          confidence_level='unassessed',confidence_rationale='Synthetic.')}
-        jobs={'assessment1':dict(envelope=envelope,claims=claims,source_class='fiction_commentary')}
-        handle=self.provision(grants={},assessments=jobs)
-        import importlib.util
-        if importlib.util.find_spec('nexus_sandbox.combined_knowledge') is None:
-            with self.assertRaises(ModuleNotFoundError):
-                handle(json.dumps(dict(kind='assessment',operation_id='assessment1')).encode())
-            self.assertEqual(self.calls,[])
-            return
-        r=json.loads(handle(json.dumps(dict(kind='assessment',operation_id='assessment1')).encode()))
-        self.assertEqual(r['durable_learning']['status'],'HELD')
-        self.assertEqual(r['timeline']['status'],'HELD_NO_DATE_COMPARISON')
-        self.assertEqual(r['provider_writes'],0);self.assertEqual(self.calls,[])
-        from test_combined_knowledge import CombinedTests
-        f=CombinedTests();f.setUp()
-        dated={'dated1':dict(envelope=f.env,claims=f.claims,source_class='documentary_source',
-                 temporal=dict(left=f.left,right=f.right,relation='chronology_only',supporting_sources=[]))}
-        dated_handle=self.provision(grants={},assessments=dated)
-        result=json.loads(dated_handle(json.dumps(dict(kind='assessment',operation_id='dated1')).encode()))
-        self.assertEqual(result['timeline']['status'],'COMPARISON_PREPARED')
-        self.assertEqual(result['durable_learning']['status'],'HELD')
-        self.assertEqual(self.calls,[])
+    def test_unbound_assessment_configuration_is_rejected(self):
+        with self.assertRaises(PermissionError):
+            self.provision(grants={},assessments={'unbound':{'envelope':'worker supplied'}})
+
 
 
 if __name__=='__main__':unittest.main()

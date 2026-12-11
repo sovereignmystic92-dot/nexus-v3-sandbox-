@@ -5,7 +5,6 @@ worker transport, NEVER the Python object or provisioning factory to worker code
 This module installs no server/credentials or OS sandbox and proves no CP02/CP09.
 """
 import json
-from dataclasses import asdict
 from .cortex_bridge import GuardedRequest, Permit
 from .dispatcher import dispatch_native
 from .native_bindings import freeze, plan_native, validate_payload
@@ -13,32 +12,9 @@ from .secure_host import Resource, SecureHost
 from .gateway import digest, transaction
 
 
-def _assessment_jobs(jobs):
-    result={}
-    for op,job in jobs.items():
-        temporal=job.get('temporal')
-        plain={k:v for k,v in job.items() if k!='temporal'}
-        result[op]=freeze(plain)
-        if temporal is not None:
-            from ..offline_timeline import DateEvidence
-            if type(temporal) is not dict or set(temporal)!={'left','right','relation','supporting_sources'}:
-                raise PermissionError('Exact Timeline preparation contract')
-            encoded=dict(relation=temporal['relation'],supporting_sources=temporal['supporting_sources'])
-            for side in ('left','right'):
-                event,start,end=temporal[side]
-                if type(event) is not DateEvidence:
-                    raise PermissionError('Pinned Timeline date evidence required')
-                encoded[side]=[asdict(event),start,end]
-            frozen=freeze(encoded)
-            for side in ('left','right'):
-                event,start,end=frozen[side]
-                frozen[side]=(DateEvidence(**event),start,end)
-            result[op]['temporal']=frozen
-    return result
-
-
 def provision_runtime(*, gateway, resources, principal, cortex_read, cortex_send,
-                      native_send, grants, supervised_jobs=None, assessments=None):
+                      native_send, grants, supervised_jobs=None, assessments=None,
+                      provenance_adapter=None, provenance_jobs=None, historical_jobs=None):
     """TRUSTED provisioning only; all callbacks/authority remain host-owned.
 
     grants/native payloads and supervised_jobs must already have owner authority.
@@ -52,9 +28,19 @@ def provision_runtime(*, gateway, resources, principal, cortex_read, cortex_send
         if not callable(p):
             raise PermissionError('Trusted host port required')
     jobs = freeze(supervised_jobs or {})
-    assessment_jobs = _assessment_jobs(assessments or {})
+    if assessments:
+        raise PermissionError('Unbound assessment inputs disabled; verified provenance required')
+    provenance_jobs=freeze(provenance_jobs or {})
+    historical_jobs=freeze(historical_jobs or {})
+    if provenance_jobs or historical_jobs:
+        from ..provenance_adapter import ProvenanceAdapter
+        if type(provenance_adapter) is not ProvenanceAdapter:
+            raise PermissionError('Trusted provenance adapter required')
+        if provenance_adapter.path!=gateway.path:
+            raise PermissionError('Existing host gateway journal required')
     granted = freeze(grants)
-    if set(jobs) & set(granted) or (set(jobs)|set(granted)) & set(assessment_jobs):
+    sets=[set(jobs),set(granted),set(provenance_jobs),set(historical_jobs)]
+    if sum(map(len,sets))!=len(set().union(*sets)):
         raise PermissionError('Operation IDs must be unique across all kinds')
     for key, job in jobs.items():
         if set(job) != {'target','epoch','arguments','payload'} or 'request' in job['arguments']:
@@ -143,10 +129,10 @@ def provision_runtime(*, gateway, resources, principal, cortex_read, cortex_send
             job=jobs[op]
             permit=Permit(op,job['target'],job['epoch'],'host.create',digest(job['payload']))
             result=execute_supervised(request=GuardedRequest(host,cortex_read,permit),**job['arguments'])
-        elif kind=='assessment' and op in assessment_jobs:
-            # Optional PR397 dependency; missing adapter fails closed, never publishes.
-            from ..combined_knowledge import prepare_tiered
-            result=prepare_tiered(**assessment_jobs[op])
+        elif kind=='assessment' and op in provenance_jobs:
+            result=provenance_adapter.assess(op,provenance_jobs[op])
+        elif kind=='historical_citation' and op in historical_jobs:
+            result=provenance_adapter.historical_citations(historical_jobs[op])
         else:
             raise PermissionError('Operation not provisioned for this configuration')
         return json.dumps(result,sort_keys=True,allow_nan=False).encode('utf-8')
