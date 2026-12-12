@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 
+from reader_fixture import reader
 from nexus_sandbox.provenance_adapter import ProvenanceAdapter,ProvenanceHeld,VerifiedSource
 from nexus_sandbox.provenance_timeline import parse_adoption_date,compare_source_roles
 from nexus_sandbox.mutation_gateway.configured_runtime import provision_runtime
@@ -65,6 +66,8 @@ class ProvenanceAcceptance(unittest.TestCase):
     def make_adapter(self,**kw):
         args=dict(journal_path=self.path,read_native=self.read_native,resolve_provenance=self.resolve,
                   read_archive=self.archive,read_historical=self.read_historical);args.update(kw)
+        for key,cap in [('read_native','native_record'),('resolve_provenance','provenance_binding'),('read_archive','archive_revision'),('read_historical','historical_exact'),('recover_revision','contemporaneous_revision')]:
+            if args.get(key) is not None:args[key]=reader(args[key],cap)
         return ProvenanceAdapter(**args)
 
     def primary_job(self,classification='documentary_source'):
@@ -174,14 +177,15 @@ class ProvenanceAcceptance(unittest.TestCase):
         fixture.write_text(json.dumps(dict(job=self.job,native=self.native,bindings=self.bindings,archives=self.archives)))
         code="""import json,sys,os
 from nexus_sandbox.provenance_adapter import ProvenanceAdapter
+from reader_fixture import reader
 f=json.load(open(sys.argv[2]))
 def archive(id,rev):
  r=dict(f['archives'][id+'|'+rev]);r['raw']=r.pop('text').encode();return r
-a=ProvenanceAdapter(journal_path=sys.argv[1],read_native=lambda id:f['native'][id],
- resolve_provenance=lambda id,sha:f['bindings'][id],read_archive=archive,after_verified_inputs=lambda:os._exit(73))
+a=ProvenanceAdapter(journal_path=sys.argv[1],read_native=reader(lambda id:f['native'][id],'native_record'),
+ resolve_provenance=reader(lambda id,sha:f['bindings'][id],'provenance_binding'),read_archive=reader(archive,'archive_revision'),after_verified_inputs=lambda:os._exit(73))
 a.assess('interrupted',f['job'])
 """
-        result=subprocess.run([sys.executable,'-c',code,self.path,str(fixture)],capture_output=True,text=True)
+        result=subprocess.run([sys.executable,'-c',code,self.path,str(fixture)],capture_output=True,text=True,env=dict(os.environ,PYTHONPATH=os.pathsep.join(sys.path)))
         self.assertEqual(result.returncode,73,result.stderr)
         with sqlite3.connect(self.path) as c:
             self.assertEqual(c.execute('SELECT state FROM provenance_assessments').fetchone(),('VERIFIED_INPUTS',))
