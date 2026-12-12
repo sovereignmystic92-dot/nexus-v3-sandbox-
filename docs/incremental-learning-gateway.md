@@ -1,0 +1,58 @@
+# NX-IL-GATEWAY-01 — recovered advisory adapter
+
+## Source and scope
+
+Recovered `nexus-il-gateway-handoff.zip` exactly: SHA-256 `9402adbbedf818bae51f42e08477bd3bf83dbf851d66e74741e00bcd8002a8cb`. All ZIP entries passed integrity checks; all eleven `SHA256SUMS` entries matched. The package's earlier `gateway.py` transcription is preserved privately but **not** imported or published here. This patch imports the unchanged upstream `nexus_sandbox.mutation_gateway.gateway` from commit `49a73f89e82ed10ddc09966133332280d1ed62ad`, Git blob `4a08229549ad266b80db2136b5cf4ab096f2bbbe`, exact UTF-8 SHA-256 `de73bbfabfc4e86159993bdbf4c4afac7b9c186918f7c31222095ba1c49ca564` (4895 bytes). PR401 and its files are unchanged; this is a separate stacked IL review branch.
+
+The eight recovered lifecycle, learning, revision, synthesis and retrieval modules retain their original advisory/provisional semantics. Imports are namespaced; connections now close explicitly on success, exception and early-return paths. The original legacy lifecycle module is retained only as a negative-control/reference: its rows never authorize the verified consumer and it is not an operational endpoint. No new memory engine, factual confidence promotion, provider deployment, grant, credential or paid dependency is introduced. Existing independent review, publication, CP02/CP09 and enhanced-intelligence restrictions remain in force. Recovering this bounded adapter does not activate wider incremental-learning or Meditate missions.
+
+## Original-case reconciliation
+
+The recovered two-module command executed 27 passing instances because importing `Acceptance` into the adapter test module caused its ten cases to be discovered twice. There are exactly **17 original distinct cases**: ten `Acceptance` methods and seven `Adapter` methods. The package runs unchanged against the exact upstream gateway. The integrated tests are `test_il_acceptance.py` and `test_il_gateway_adapter.py`; method names and assertions are retained, while fixtures provide mandatory checkpoints and real gateway reservations. Importing the acceptance module under a module alias removes duplicate discovery. Twenty additional gateway-pin/checkpoint/operational cases live in `test_il_checkpoints.py`; these are reported separately, never substituted for the original suite.
+
+Python3.13.5 reproduced 45 unclosed-database warnings across the original 17-case run. Explicit close instrumentation independently found 73 connections opened and28 closed. The corrected 37-case run has zero database warnings with ResourceWarning treated as error; the instrumented run opens/closes999 handles with no unclosed connections. Python3.12 alone would not establish absence of Python3.13's SQLite warnings.
+
+## Mandatory checkpoint contract
+
+The unchanged gateway journals intent before invoking a provider and retains UNCERTAIN until independent readback. The recovered prototype did not detect restoration of its entire ledger/gateway database to an older copy. Hashes stored solely inside that database cannot detect such rollback. This patch therefore requires a trusted host `CheckpointAuthority` **outside both ledger and gateway rollback domains**. No in-module default or permissive fallback exists. The adapter cannot prove physical independence, remote fencing or non-rollbackable custody from a callable or role label: these remain independent host acceptance requirements.
+
+Provision existing authorized ports only:
+
+- Authenticated `EvidenceReader` capability `learning_checkpoint_authority`, reading an authoritative `{version,state}` by fixed ledger identity.
+- An existing durable, atomic conditional `compare_exchange(ledger_id, expected_version, new_state)` port. A reported success is independently read back; a lost acknowledgment is reconciled by read without retrying the write. Notion CAS support is **not** assumed.
+- An independently authenticated `learning_checkpoint_readback` reader which establishes exact operation, target, payload digest, ledger identity/head, terminal attribution and provider reference. Different reader labels/shared fixture keys alone are not independent authority.
+- Existing gateway/SecureHost custody, target/resource resolver, authenticated executing principal and operation-specific jobs. Route registration and host intents remain explicit. No transcript-specific authority is transferred to learning routes.
+
+Checkpoint state binds ledger identity, declared worker, principal, exact target and custody epoch; generation, current canonical ledger head, pending intent and append-only consumed-operation references. Completed references bind original gateway operation/payload and are checked against the gateway database. Restoring only the ledger or only the gateway therefore holds before advisory selection or further adapter mutation. A missing, changed, malformed, unavailable or pending checkpoint also holds. No automatic bootstrap of an existing ledger, erased intent or missing checkpoint is permitted. Genesis must be separately established from an explicitly verified baseline by the existing authority; fixture initialization is not such production authority.
+
+Receipt content/event and exact transition route are checked against the original reserved payload before any write; a valid signed receipt for another operation cannot substitute. Proposal writes bind the complete `revision_payload` (source synthesis, evidence references, analysis and parent) on the separate explicitly authorized `learning.revision` route. Every lifecycle mutation requires a host-created `BoundCheckpoint` backed by the exact original UNCERTAIN gateway reservation. Operational workers receive only the host-owned `LearningAdapter.execute(registered_operation_id)` selector, never the Python host object, mutable jobs, signing key, ports or authority provisioning factories. Jobs, destination and executing principal are checked; receipt/MAC/expected approval remain host-owned. Signed prototype metadata is not evidence of a real independent reviewer or effective provider grant. The deployment must use its existing authenticated reviewer/authority and isolation boundary; those are not installed here.
+
+## Transaction and recovery sequence
+
+1. Independently validate current checkpoint, custody, original completed-operation bindings and ledger snapshot; acquire the ledger transaction and verify the head again.
+2. Apply the original provisional revision/lifecycle validation in that transaction. Before commit, conditionally retain the exact pending operation, source/current head, proposed head, payload digest and gateway binding in the external authority; independently read it back.
+3. Commit the ledger. An exception before commit rolls back local writes but never clears an external pending intent.
+4. Obtain independent committed-effect readback and conditionally advance generation/head once, retaining the consumed operation. Read the authoritative state back. Only then may advisory selection use the lifecycle receipt.
+5. Reconcile the original gateway UNCERTAIN record through independent readback. Exact replay reuses verified completion with no second ledger mutation or checkpoint advancement.
+
+A committed pending operation may be finalized through `CheckpointGuard.recover()` only when the current ledger head equals its exact proposed head, the original gateway reservation matches, and independent effect readback agrees. Recovery never reapplies the transition. A pending marker whose transaction did not commit, a rolled-back/tampered ledger, a missing original gateway operation or ambiguous readback stays held for the existing separately reviewed recovery process. Absence of an effect is not a retry permit; no intent or checkpoint is reset. Simultaneous candidates are serialized by the original gateway, ledger transactions and the authority's conditional update. Synthetic SQLite authority fixtures demonstrate those local contracts only, not production distributed CAS/exclusive custody or resilience when the authority itself is rolled back.
+
+## Supporting source/revision paths
+
+Graph retrieval, evidence binding, synthesis and learning-loop calls require the same validated ledger guard plus an explicit trusted source-graph pin. The graph pin covers metadata, node records, confidence, edges and edge-type revisions in one read transaction. Agreement between confidence rows and an internal metadata checkpoint alone is insufficient. Proposal append requires an exact gateway-bound checkpoint and keeps revisions provisional. Unsupported source changes, wrong parent, unknown checkpoint or missing reservation reject; no source graph or historical record is rewritten. Original source-fidelity/empirical and graph-causality limitations remain intact.
+
+`verified_consumer.select` validates the checkpoint and ledger snapshot within its read transaction, validates all scoped signed lifecycle receipts and rejects superseded/tampered/legacy states. Successful output is only `advisory_candidate`; it never authorizes publication, factual promotion, operational action or external grants. Access outside the configured worker boundary (arbitrary host Python/filesystem write access) is not made safe by this library and must remain excluded by existing custody/isolation controls.
+
+## Reproduction and handoff
+
+Run from repository root:
+
+```sh
+PYTHONPATH=src:tests/unit python3.13 -X dev -W error::ResourceWarning -m unittest test_il_acceptance test_il_gateway_adapter -v
+PYTHONPATH=src:tests/unit python3.13 -X dev -W error::ResourceWarning tools/check_il_regressions.py test_il_acceptance test_il_gateway_adapter test_il_checkpoints
+PYTHONPATH=src python tools/validate.py
+```
+
+The audit tool rejects duplicate case IDs, records every case and explicitly checks every tracked SQLite connection closes; no warning suppression is installed. The new tests include ledger/gateway rollback, missing authority, conditional conflict/lost acknowledgment, pre/post-commit interruption, independent readback failure, exact/changed replay, competing callers, wrong principal, trusted graph-pin checks, the recovered revision flow, and fresh-process pending-effect recovery. Evidence is disposable synthetic/local only. Native service authorization, real conditional checkpoint custody and independent reviewer identity remain unverified; no live adapter is deployed or production acceptance claimed.
+
+Athena: independently verify the original ZIP/manifest, pinned gateway blob, original-case mapping, source changes, checkpoint failure boundaries and exact candidate/test receipts. Then reconcile against current PR401 without merging it or this patch. Atlas may exercise the adapter only in the already authorized disposable lane once exact host/checkpoint authority is established. Preserve all uncertain journals and existing source records. No production rollout, paid services, acceptance bypass or automatic merge follows from these tests.
