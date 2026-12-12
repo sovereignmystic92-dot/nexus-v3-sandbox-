@@ -100,6 +100,11 @@ def plan_native(operation, payload):
                 payload_sha256=digest(p),preflight=preflight)
 
 
+def _advertised(catalog, method):
+    methods = catalog.get('methods')
+    return type(methods) is list and method in methods
+
+
 class NativeProviderBinding:
     """Host-only adapter for an EXISTING authorized native provider and readers.
 
@@ -135,14 +140,14 @@ class NativeProviderBinding:
         catalog=self.catalog(self.service,plan['engine_sha256'],plan['profile'])
         if (type(catalog) is not dict or catalog.get('service')!=self.service
                 or catalog.get('engine_sha256')!=plan['engine_sha256']
-                or catalog.get('profile')!=plan['profile'] or plan['method'] not in catalog.get('methods',[])
+                or catalog.get('profile')!=plan['profile'] or not _advertised(catalog,plan['method'])
                 or catalog.get('transport')!=plan['transport']):
             raise PermissionError('Pinned advertised native method unavailable')
         expected=dict(context,service=self.service,engine_sha256=plan['engine_sha256'],
                       method=plan['method'],profile=plan['profile'],transport=plan['transport'],reader_id=self.reader.reader_id)
         authority=self.authority(expected)
-        if (type(authority) is not dict or authority.get('binding')!=expected
-                or authority.get('allowed') is not True or not authority.get('grant_ref')
+        if (type(authority) is not dict or canonical(authority.get('binding'))!=canonical(expected)
+                or authority.get('allowed') is not True or type(authority.get('grant_ref')) is not str or not authority['grant_ref'].strip()
                 or authority.get('effective_principal')!=context['principal']):
             raise PermissionError('Effective provider grant not established')
         authorization=dict(binding=expected,grant_ref=authority['grant_ref'],
@@ -169,7 +174,7 @@ class NativeProviderBinding:
         if row is None:raise PermissionError('Original native provider intent missing')
         try:
             context=json.loads(row[0]);saved=json.loads(row[1]);h=saved.pop('sha256')
-            if (checksum(saved)!=h or saved['binding']!={**context,**{k:saved['binding'][k] for k in ('service','engine_sha256','method','profile','transport','reader_id')}}
+            if (self.reader.principal==context['principal'] or checksum(saved)!=h or saved['binding']!={**context,**{k:saved['binding'][k] for k in ('service','engine_sha256','method','profile','transport','reader_id')}}
                     or context['operation']!=operation or context['target']!=target
                     or saved['binding']['service']!=self.service or saved['binding']['reader_id']!=self.reader.reader_id):
                 raise ValueError()
@@ -177,10 +182,10 @@ class NativeProviderBinding:
         pin=saved['binding'];catalog=self.catalog(self.service,pin['engine_sha256'],pin['profile'])
         if (type(catalog) is not dict or catalog.get('service')!=self.service
                 or catalog.get('engine_sha256')!=pin['engine_sha256'] or catalog.get('profile')!=pin['profile']
-                or pin['method'] not in catalog.get('methods',[]) or catalog.get('transport')!=pin['transport']):
+                or not _advertised(catalog,pin['method']) or catalog.get('transport')!=pin['transport']):
             raise PermissionError('Current pinned native reader catalog unavailable')
         authority=self.authority(saved['binding'])
-        if (type(authority) is not dict or authority.get('binding')!=saved['binding']
+        if (type(authority) is not dict or canonical(authority.get('binding'))!=canonical(saved['binding'])
                 or authority.get('allowed') is not True or authority.get('grant_ref')!=saved['grant_ref']
                 or authority.get('effective_principal')!=context['principal']):
             raise PermissionError('Native authority revoked or changed')
@@ -188,7 +193,7 @@ class NativeProviderBinding:
             custody=db.execute('SELECT worker,account,epoch FROM custody WHERE target=?',(target,)).fetchone()
             if custody!=(context['worker'],context['principal'],context['epoch']):raise PermissionError('Native custody changed')
         evidence=self.reader(operation,target)
-        if (type(evidence) is not dict or evidence.get('authorization')!=saved
+        if (type(evidence) is not dict or canonical(evidence.get('authorization'))!=canonical(saved)
                 or evidence.get('operation')!=operation or evidence.get('target')!=target
                 or evidence.get('digest')!=context['payload_sha256']
                 or evidence.get('terminal') is not True or evidence.get('attributed') is not True

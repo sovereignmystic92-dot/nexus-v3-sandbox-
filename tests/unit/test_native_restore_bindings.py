@@ -35,6 +35,25 @@ class HostTests(unittest.TestCase):
  def test_denied_effective_grant_no_effect_no_retry(self):
   f=self.f;self.allowed=False;h=f.runtime(native_provider=self.provider());self.assertFalse(f.call(h)['complete']);self.assertEqual(f.native_calls,0)
   self.allowed=True;self.assertFalse(f.call(h)['complete']);self.assertEqual(f.native_calls,0)
+ def test_substring_catalog_is_not_an_advertisement(self):
+  self.methods='checkpoint_save_disabled'
+  self.assertFalse(self.f.call(self.f.runtime(native_provider=self.provider()))['complete'])
+  self.assertEqual(self.f.native_calls,0)
+ def test_mutated_authorization_challenge_denied(self):
+  provider=self.provider()
+  def altered(binding):
+   binding['source_bindings'][0]['revision']='other'
+   return dict(binding=binding,allowed=True,grant_ref='synthetic',effective_principal=binding['principal'])
+  provider.authority=reader(altered,'native_authority')
+  self.assertFalse(self.f.call(self.f.runtime(native_provider=provider))['complete'])
+  self.assertEqual(self.f.native_calls,0)
+ def test_recovery_rejects_writer_as_readback_principal(self):
+  provider=self.provider()
+  self.assertTrue(self.f.call(self.f.runtime(native_provider=provider))['complete'])
+  with sqlite3.connect(self.f.path) as db:
+   provider.reader.principal=json.loads(db.execute('SELECT context FROM native_provider_intents').fetchone()[0])['principal']
+  with self.assertRaises(PermissionError):provider.observe('native1',self.f.res.key())
+  self.assertEqual(self.f.native_calls,1)
  def test_unadvertised_method_no_effect(self):
   f=self.f;self.methods=[];self.assertFalse(f.call(f.runtime(native_provider=self.provider()))['complete']);self.assertEqual(f.native_calls,0)
  def test_lost_ack_retains_provider_intent_and_reconciles(self):
@@ -96,6 +115,18 @@ class HistoricalTests(unittest.TestCase):
    read_exact_id=reader(lambda *a:copy.deepcopy(self.native),'native_exact_id'),read_lineage=reader(lineage,'retained_lineage'),
    authority=reader(lambda b:dict(binding=b,allowed=self.allowed,grant_ref='synthetic-read-grant'),'historical_authority'),principal=lambda:('NX-CODEX','synthetic-account'))
   self.spec=dict(native_id='retired-id',native_version_hash='native-token-v1',content_sha256=self.h)
+ def test_agreeing_invalid_successors_held(self):
+  original=self.binding.lineage
+  for state,successor in [('retired',None),('retired','retired-id'),('current','other')]:
+   self.native.update(state=state,replaced_by=successor)
+   self.binding.lineage=reader(lambda *a:dict(original(*a),state=state,replaced_by=successor),'retained_lineage')
+   with self.assertRaises(ProvenanceHeld):self.binding.lookup(self.spec)
+ def test_unwitnessed_revision_is_unknown(self):
+  original=self.binding.lineage
+  self.binding.lineage=reader(lambda *a:dict(original(*a),revision_evidence_ref=None),'retained_lineage')
+  result=self.binding.lookup(self.spec)
+  self.assertEqual(result['status'],'ABSTAIN_HISTORICAL_REVISION_UNKNOWN')
+  self.assertIsNone(result['record']['source_revision'])
  def test_exact_retired_body_revision_and_citation(self):
   r=self.binding.lookup(self.spec);self.assertEqual(r['status'],'VERIFIED_EXACT_VERSION');self.assertEqual(r['record']['source_revision'],'r1')
   self.assertEqual(self.binding.lookup(self.spec),r)
@@ -172,6 +203,18 @@ class RestoredTests(unittest.TestCase):
   with self.assertRaises(PermissionError):self.make().query(dict(query='q',limit=5))
   self.changed=False;self.wrong_version=True
   with self.assertRaises(PermissionError):self.make().query(dict(query='q',limit=5))
+ def test_missing_worker_blocks_query(self):
+  with self.assertRaises(ProvenanceHeld):self.make(principal=lambda:(' ','account')).query(dict(query='test',limit=1))
+  self.assertEqual(self.received,[])
+ def test_numeric_substitutions_are_held(self):
+  for field,value in [('rank',True),('version',2.0)]:
+   original=self.make().query_reader
+   def query(binding):
+    result=original(binding)
+    result['hits'][0][field]=value
+    return result
+   with self.assertRaises(ProvenanceHeld):
+    self.make(query_reader=reader(query,'restored_query')).query(dict(query='test',limit=1))
  def test_missing_model_pin_holds_before_query(self):
   r=self.make(model_identity=None).query(dict(query='q',limit=5));self.assertEqual(r['status'],'HELD');self.assertEqual(self.received,[])
  def test_read_grant_failure(self):

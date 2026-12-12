@@ -132,6 +132,8 @@ class RestoredMasteryReader:
             return dict(status='HELD',reason='PINNED_QUERY_MODEL_IDENTITY_UNAVAILABLE',provider_writes=0,cortex_calls=0)
         if len({r['reader_id'] for r in identities})!=3:raise ProvenanceHeld('Distinct reader roles required')
         worker,principal=self.principal()
+        if any(type(value) is not str or not value.strip() for value in (worker,principal)):
+            raise ProvenanceHeld('Verified worker and principal required')
         request=dict(namespace=self.namespace,manifest_sha256=self.manifest_sha,engine_sha256=self.engine,
                      query=job['query'],limit=job['limit'],model_identity=self.model_identity)
         def authorize(source_id=None):
@@ -139,10 +141,10 @@ class RestoredMasteryReader:
                           manifest_sha256=self.manifest_sha,query_sha256=checksum(job),source_id=source_id)
             grant=self.authority_reader(expected)
             if (type(grant) is not dict or grant.get('binding')!=expected or grant.get('allowed') is not True
-                    or not grant.get('grant_ref')):raise ProvenanceHeld('Effective restored read grant unavailable')
+                    or type(grant.get('grant_ref')) is not str or not grant['grant_ref'].strip()):raise ProvenanceHeld('Effective restored read grant unavailable')
         authorize()
         response=self.query_reader(request)
-        if (type(response) is not dict or response.get('binding')!=request
+        if (type(response) is not dict or canonical(response.get('binding'))!=canonical(request)
                 or type(response.get('hits')) is not list or len(response['hits'])>job['limit']):
             raise ProvenanceHeld('Native query binding/cutoff mismatch')
         cache={}
@@ -152,7 +154,8 @@ class RestoredMasteryReader:
             expected=self.records[id];authorize(id)
             reply=self.record_reader(self.namespace,id,expected['version'])
             if (type(reply) is not dict or reply.get('namespace')!=self.namespace or reply.get('engine_sha256')!=self.engine
-                    or not reply.get('native_id') or checksum(reply.get('record'))!=checksum(expected)):
+                    or type(reply.get('native_id')) is not str or not reply['native_id'].strip()
+                    or checksum(reply.get('record'))!=checksum(expected)):
                 raise ProvenanceHeld('Native record/revision differs from frozen envelope')
             cache[id]=reply
             for name in expected['dependencies']:read(self.names[name])
@@ -161,6 +164,7 @@ class RestoredMasteryReader:
         citations=[];candidates=[];seen=set()
         for ordinal,hit in enumerate(response['hits'],1):
             if (type(hit) is not dict or set(hit)!={'source_id','version','native_id','rank','vector_rank','start_byte','end_byte'}
+                    or type(hit['rank']) is not int or type(hit['version']) is not int
                     or hit['rank']!=ordinal or type(hit['vector_rank']) is not int or hit['vector_rank']<1
                     or hit['source_id'] in seen):raise ProvenanceHeld('Exact distinct vector-backed hits required')
             seen.add(hit['source_id']);reply=read(hit['source_id']);record=reply['record'];raw=record['content'].encode('utf-8')

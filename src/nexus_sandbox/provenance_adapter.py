@@ -280,19 +280,27 @@ class ExactVersionBinding:
         if self.engine!=GRAY:raise ProvenanceHeld('Historical native engine pin unsupported')
         catalog=evidence_read(self.catalog,self.service,self.engine,'core')
         if (type(catalog) is not dict or catalog.get('service')!=self.service or catalog.get('engine_sha256')!=self.engine
-                or 'memory_search:id' not in catalog.get('exact_id_methods',[])):
+                or type(catalog.get('exact_id_methods')) is not list or 'memory_search:id' not in catalog['exact_id_methods']):
             return dict(status='UNAVAILABLE',reason='ADVERTISED_EXACT_ID_READER_UNAVAILABLE',provider_writes=0)
         worker,principal=self.principal()
+        if any(type(value) is not str or not value.strip() for value in (worker,principal)):
+            raise ProvenanceHeld('Verified worker and principal required')
         binding=dict(service=self.service,engine_sha256=self.engine,worker=worker,principal=principal,**spec)
         grant=evidence_read(self.authority,binding)
         if (type(grant) is not dict or grant.get('binding')!=binding or grant.get('allowed') is not True
-                or not grant.get('grant_ref')):raise ProvenanceHeld('Historical read grant unavailable')
+                or type(grant.get('grant_ref')) is not str or not grant['grant_ref'].strip()):raise ProvenanceHeld('Historical read grant unavailable')
         lineage=evidence_read(self.lineage,spec['native_id'],spec['native_version_hash'])
         if lineage is None:return dict(status='UNAVAILABLE',reason='EXACT_LINEAGE_UNAVAILABLE',provider_writes=0)
         if (type(lineage) is not dict or any(lineage.get(k)!=v for k,v in spec.items())
                 or not lineage.get('provenance_ref') or not lineage.get('citation_ref')
                 or lineage.get('state') not in ('retired','current')):
             raise ProvenanceHeld('Independent version lineage mismatch')
+        successor=lineage.get('replaced_by')
+        if lineage['state']=='retired':
+            if type(successor) is not str or not successor.strip() or successor==spec['native_id']:
+                raise ProvenanceHeld('Distinct historical successor required')
+        elif successor is not None:
+            raise ProvenanceHeld('Current record cannot have a successor')
         native=evidence_read(self.exact,self.service,spec['native_id'])
         if (type(native) is not dict or native.get('id')!=spec['native_id'] or type(native.get('content')) is not str
                 or sha256(native['content'].encode('utf-8')).hexdigest()!=spec['content_sha256']
@@ -303,6 +311,7 @@ class ExactVersionBinding:
         record=dict(native,source_revision=lineage.get('source_revision'),source_id=lineage.get('source_id'),
                     source_sha256=lineage.get('source_sha256'),provenance_ref=lineage['provenance_ref'])
         if not lineage.get('source_revision') or not lineage.get('revision_evidence_ref'):
+            record['source_revision']=None
             return dict(status='ABSTAIN_HISTORICAL_REVISION_UNKNOWN',record=record,
                         reason='NO_INDEPENDENT_CREATION_REVISION_BINDING',provider_writes=0)
         if (type(lineage.get('source_revision')) is not str or not lineage.get('source_id')

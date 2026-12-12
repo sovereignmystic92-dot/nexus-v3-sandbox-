@@ -53,18 +53,20 @@ class EvidenceReader:
     def __call__(self,*args):
         request=dict(nonce=secrets.token_hex(24),provider=self.provider,principal=self.principal,
                      reader_id=self.reader_id,capability=self.capability,arguments=list(args))
-        reply=self.__fetch(request)
+        # Pin the original challenge before passing any mutable data to the port.
+        import copy
+        arguments_sha256=fingerprint(request['arguments'])
+        reply=self.__fetch(copy.deepcopy(request))
         if type(reply) is not dict or set(reply)!={'payload','proof','mac'}:
             raise ReaderHeld('Authenticated response required')
         expected={k:request[k] for k in ('nonce','provider','principal','reader_id','capability')}
-        expected.update(arguments_sha256=fingerprint(list(args)),payload_sha256=fingerprint(reply['payload']))
+        expected.update(arguments_sha256=arguments_sha256,payload_sha256=fingerprint(reply['payload']))
         if reply['proof']!=expected or type(reply['mac']) is not str:
             raise ReaderHeld('Reader request/response identity mismatch')
         mac=hmac.new(self.__key,proof_bytes(expected),hashlib.sha256).hexdigest()
         if not hmac.compare_digest(mac,reply['mac']):raise ReaderHeld('Reader proof invalid')
         self.receipts.append(dict(expected,proof_sha256=hashlib.sha256(proof_bytes(expected)).hexdigest()))
         # Return an independent data copy, including exact immutable byte values.
-        import copy
         return copy.deepcopy(reply['payload'])
 
 
