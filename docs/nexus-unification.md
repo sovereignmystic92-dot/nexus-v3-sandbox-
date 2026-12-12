@@ -169,3 +169,51 @@ until Atlas demonstrates actual exclusive custody, terminal attribution and
 provider isolation in its existing disposable scope, and Athena independently
 verifies the exact revision. CP02/CP09, legacy UNCERTAIN operations, graph/vector
 separation, Haiti publication holds and Cortex operation remain unchanged.
+
+## R003: advisory claim reconciliation preparation
+
+`knowledge_mastery_claims.prepare_reconciliation` reuses existing
+`VerifiedSource` and authenticated `EvidenceReader` contracts. It is a trusted
+host preparation function, not an exposed worker selector, native endpoint,
+writer, replacement engine or automatic Meditate hook. Actual dispatcher/native
+integration and independent acceptance remain pending.
+
+Inputs bind stable claim identity, exact source/revision/digest, UTF-8 passage
+span/digest, host-provided normalized proposition, polarity, scope/time,
+epistemic class, pending review state and authority scope. The host supplies its
+existing executing principal and authenticated reconciliation_authority and
+reconciliation_lineage readers. Those roles are contracts for already authorized
+host receipts, not invented provider APIs or installed credentials. Each grant
+binds caller, exact claim hash and source pins; authorization precedes content
+and lineage processing. Denied evidence emits no count or relationship and is
+not sent to the lineage reader. Pair receipts project only the two authorized
+family witnesses; unrelated family IDs in internal witnesses never leak.
+
+Known common family yields SAME_FAMILY without independent support. Supporting
+propositions require exact normalized proposition, scope/time, documentary
+empirical class and reciprocal verified independent-family witnesses to stage
+INDEPENDENT_SUPPORT. Known-lineage opposing scoped propositions yield only
+POTENTIAL_CONFLICT. Common-family disagreement retains both SAME_FAMILY and a
+separate potential conflict, preserving both citations. Unknown lineage,
+missing historical revision, differing scopes/time or epistemic classes remain
+UNRESOLVED. No semantic matcher or automatic truth/confidence decision exists.
+An absent historical revision stays None; it is never inferred or backfilled.
+
+Outputs retain both claims, passage quotes and source evidence references,
+canonical deterministic relation IDs, caller/reader bindings and explicit
+advisory status. Ordering/replay and fresh-process reproduction are stable.
+No source merging, deletion, revision, confidence changes, publication or
+provider writes occur. Any future authorized persistence must use existing
+Gateway operation identity, custody and uncertain-outcome reconciliation.
+
+```sh
+PYTHONPATH=src:tests/unit python -m unittest -v test_claim_reconciliation
+```
+
+Sixteen disposable synthetic cases cover the bounded C02/C03/C04 advisory
+controls and negatives, unchanged source/citation history, restricted evidence
+and family metadata, missing authenticated ports, unknown revision and
+fresh-process replay. These do not constitute twelve-case formal R003 or native
+acceptance. Restricted-dependency integration, correction/current selection,
+full persisted relation recovery and actual native authority remain for the
+existing independent review and host integration workflow.
