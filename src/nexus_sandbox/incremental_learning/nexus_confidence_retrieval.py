@@ -6,10 +6,9 @@ from pathlib import Path
 def retrieve(path,start,mode='evidence',depth=4,*,checkpoint=None):
     if mode not in ('evidence','exploratory') or type(depth) is not int or not 0<=depth<=16: raise ValueError('invalid mode or depth')
     with closing(sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro',uri=True)) as db, db:
-        from .checkpoint import CheckpointGuard,CheckpointHeld
-        if type(checkpoint) is not CheckpointGuard:raise CheckpointHeld("Mandatory source checkpoint required")
+        from .checkpoint import required_source
         db.execute("BEGIN")
-        checkpoint.validate_source(path,db)
+        required_source(checkpoint,path,db)
         db.row_factory=sqlite3.Row
         nodes={r['key']:dict(r) for r in db.execute('select * from nodes')}
         confidence={r['key']:dict(r) for r in db.execute('select * from claim_confidence')}
