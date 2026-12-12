@@ -61,3 +61,8 @@ def guarded_put(f,receipt,mac,fault=False,crash=None):
   db.execute('CREATE TABLE IF NOT EXISTS verified_lifecycle(event TEXT PRIMARY KEY, revision TEXT NOT NULL, action TEXT NOT NULL, receipt TEXT NOT NULL, mac TEXT NOT NULL)')
   db.execute('INSERT INTO verified_lifecycle VALUES(?,?,?,?,?)',(op,receipt['revision'],receipt['action'],canonical(receipt),mac))
  return f.g.dispatch(**args,provider=lambda p:f.guard.bind(op,p).apply(f.p,apply,crash))
+
+
+def settle(f,op,payload,route='learning.transition'):
+ f.g.reconcile(op=op,target=f.target,worker='w',account='p',epoch=1,route=route,expected_digest=digest(payload),
+  observe=lambda *a:f.guard.observe(f.guard.bind(op,payload,route),f.guard.head()))
