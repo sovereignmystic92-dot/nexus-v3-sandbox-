@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import unittest,sqlite3,json,shutil,sys,subprocess,os
 import test_il_acceptance as acceptance
-from il_fixtures import setup_guard,guarded_put
+from il_fixtures import setup_guard,guarded_put,settle
 from reader_fixture import reader
 from nexus_sandbox.incremental_learning.checkpoint import CheckpointHeld,snapshot
 from nexus_sandbox.incremental_learning.receipt_lifecycle import transition,sign,canonical
@@ -59,7 +59,7 @@ class Checkpoints(unittest.TestCase):
    if stage=='after_commit':raise RuntimeError('lost ack after commit')
   with self.assertRaises(RuntimeError):guarded_put(f,f.a,sign(f.a,f.key),crash=fault)
   self.assertEqual(f.get(),'held');f.guard.recover();f.guard.recover()
-  self.assertEqual(f.get(),'advisory_candidate')
+  self.assertEqual(f.get(),'held');settle(f,'a',f.payloads['a']);self.assertEqual(f.get(),'advisory_candidate')
   with closing(sqlite3.connect(f.p)) as db:self.assertEqual(db.execute('SELECT count(*) FROM verified_lifecycle').fetchone(),(1,))
   self.assertEqual(f.authority.read('synthetic-ledger')['state']['generation'],1)
  def test_bad_independent_readback_holds_committed_state(self):
@@ -67,7 +67,7 @@ class Checkpoints(unittest.TestCase):
   with self.assertRaises(PermissionError):f.put()
   self.assertEqual(f.get(),'held')
   with self.assertRaises(PermissionError):f.guard.recover()
-  f.bad_readback=False;f.guard.recover();self.assertEqual(f.get(),'advisory_candidate')
+  f.bad_readback=False;f.guard.recover();settle(f,'a',f.payloads['a']);self.assertEqual(f.get(),'advisory_candidate')
  def test_lost_checkpoint_ack_reconciles_by_read_only(self):
   f=self.f;f.authority.lost_ack=True;f.put();self.assertEqual(f.get(),'advisory_candidate')
   self.assertEqual(f.authority.cas_calls,2);self.assertEqual(f.authority.read('synthetic-ledger')['state']['generation'],1)
@@ -118,14 +118,24 @@ class Checkpoints(unittest.TestCase):
   with self.assertRaises(PermissionError):
    f.g.dispatch(op='a',target=f.target,worker='w',account='p',epoch=1,route='learning.transition',payload=payload,expected_digest=digest(payload),
     provider=lambda _:transition(f.p,other,sign(other,f.key),f.key,other,checkpoint=f.guard.bind('a',payload)))
-  self.assertEqual(f.guard.validate()['state']['generation'],0);self.assertEqual(f.get(),'held')
+  self.assertEqual(f.authority.read('synthetic-ledger')['state']['generation'],0);self.assertEqual(f.get(),'held')
  def test_transition_cannot_use_revision_route_reservation(self):
   f=self.f;f.g.registry=RouteRegistry({'learning.revision':'learning'})
   payload=dict(receipt=f.a,mac=sign(f.a,f.key))
   with self.assertRaises(PermissionError):
    f.g.dispatch(op='a',target=f.target,worker='w',account='p',epoch=1,route='learning.revision',payload=payload,expected_digest=digest(payload),
     provider=lambda _:transition(f.p,f.a,payload['mac'],f.key,f.a,checkpoint=f.guard.bind('a',payload,'learning.revision')))
-  self.assertEqual(f.guard.validate()['state']['generation'],0)
+  self.assertEqual(f.authority.read('synthetic-ledger')['state']['generation'],0)
+ def test_old_approval_held_when_new_uncheckpointed_operation_is_uncertain(self):
+  f=self.f;f.put()
+  with self.assertRaises(RuntimeError):f.put(dict(f.a,event='s',action='suspend'),fault=True)
+  self.assertEqual(f.get(),'held')
+  with self.assertRaises(PermissionError):f.guard.recover()
+ def test_advisory_waits_for_gateway_completion_after_checkpoint_finalization(self):
+  f=self.f;payload=dict(receipt=f.a,mac=sign(f.a,f.key));f.payloads['a']=payload
+  f.g.dispatch(op='a',target=f.target,worker='w',account='p',epoch=1,route='learning.transition',payload=payload,expected_digest=digest(payload),
+   provider=lambda _:transition(f.p,f.a,payload['mac'],f.key,f.a,checkpoint=f.guard.bind('a',payload)))
+  self.assertEqual(f.get(),'held');settle(f,'a',payload);self.assertEqual(f.get(),'advisory_candidate')
  def test_source_proposals_cannot_skip_checkpoint(self):
   from nexus_sandbox.incremental_learning.nexus_revision import append
   f=self.f
@@ -155,7 +165,7 @@ class Checkpoints(unittest.TestCase):
   f.guard.reader=reader(observe,'learning_checkpoint_readback')
   result=f.g.dispatch(op='proposal',target=f.target,worker='w',account='p',epoch=1,route='learning.revision',payload=payload,
    expected_digest=digest(payload),provider=lambda _:run(graph,f.p,'test',revision_payload['analysis'],['test'],f.r,checkpoint=bound))
-  self.assertEqual(result['status'],'provisional');self.assertEqual(f.guard.validate()['state']['generation'],1)
+  self.assertEqual(result['status'],'provisional');self.assertEqual(f.guard.validate(unsettled=True)['state']['generation'],1)
   self.assertEqual(select(f.p,result['revision_digest'],'test',f.key,checkpoint=f.guard),'held')
  def test_fresh_process_recovers_committed_pending_checkpoint(self):
   f=self.f
@@ -165,11 +175,11 @@ class Checkpoints(unittest.TestCase):
   code="""import sys,json
 from pathlib import Path
 from types import SimpleNamespace
-from il_fixtures import setup_guard
+from il_fixtures import setup_guard,settle
 from nexus_sandbox.incremental_learning.receipt_lifecycle import sign
 from nexus_sandbox.incremental_learning.verified_consumer import select
 p=Path(sys.argv[1]);a=json.loads(sys.argv[3]);f=SimpleNamespace(p=p,key=b'disposable-test-key')
-setup_guard(f);f.payloads={'a':dict(receipt=a,mac=sign(a,f.key))};f.guard.recover()
+setup_guard(f);f.payloads={'a':dict(receipt=a,mac=sign(a,f.key))};f.guard.recover();settle(f,'a',f.payloads['a'])
 print(json.dumps(dict(state=select(p,sys.argv[2],'test',f.key,checkpoint=f.guard),generation=f.authority.read('synthetic-ledger')['state']['generation'])))
 """
   r=subprocess.run([sys.executable,'-c',code,str(f.p),f.r,json.dumps(f.a)],env=dict(os.environ,PYTHONPATH=os.pathsep.join(sys.path)),capture_output=True,text=True)
