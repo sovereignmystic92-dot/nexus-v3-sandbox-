@@ -33,7 +33,7 @@ class LearningAdapter:
         if row is None:
             if self.guard.gateway.state(op) is not None:raise CheckpointHeld('Uncertain operation; no checkpointed committed effect')
             self.host.dispatch(op=op,target=self.jobs[op]['alias'],epoch=b['epoch'],route='learning.transition',payload=payload)
-            value=self.guard.validate();row=next(c for c in value['state']['completed'] if c['op']==op)
+            value=self.guard.validate(unsettled=True);row=next(c for c in value['state']['completed'] if c['op']==op)
         if row['payload_sha256']!=digest(payload) or row['gateway_binding']!=bound.gateway_binding:
             raise CheckpointHeld('Conflicting retained operation')
         def observe(o,t):return self.guard.observe(bound,self.guard.head())
@@ -49,5 +49,6 @@ class LearningAdapter:
         retained=json.loads(saved[0])
         for k in ('operation','target','digest','provider_ref','terminal','attributed','ledger_id'):
             if retained.get(k)!=evidence.get(k):raise CheckpointHeld('Gateway independent readback mismatch')
+        self.guard.validate()
         return dict(status='VERIFIED_ADVISORY_TRANSITION',operation=op,receipt=retained,
                     publication='HELD_EXISTING_GATES',provider_mutation_replayed=False)
