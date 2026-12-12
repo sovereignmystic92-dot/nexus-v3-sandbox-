@@ -20,6 +20,8 @@ STATES = {
     'RECOVERY_REQUIRED': {'IN_PROGRESS', 'HELD', 'BLOCKED'},
     'REVIEW_READY': {'IN_PROGRESS', 'BLOCKED', 'HELD'},
 }
+# Progress/questions need durable messages without manufacturing a state change.
+STATES = {state: following | {state} for state, following in STATES.items()}
 
 
 def sections(text):

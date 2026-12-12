@@ -111,3 +111,8 @@ print(json.dumps(b.retrieve(sys.argv[3]),sort_keys=True))'''
   g=Gateway(self.path,RouteRegistry({'orchestrator.create':'other'}))
   b=AssignmentBridge(gateway=g,principal=lambda:self.identity,authority=self.authority)
   with self.assertRaises(PermissionError):b.begin_claim(ID,invocation='one')
+
+ def test_progress_and_question_keep_current_state(self):
+  self.claimed();self.event()
+  self.event(event_id='progress2',expected_state='IN_PROGRESS',state='IN_PROGRESS',body={'question':'synthetic clarification'})
+  r=self.b.retrieve(ID);self.assertEqual(r['state'],'IN_PROGRESS');self.assertEqual(len(r['events']),2)
