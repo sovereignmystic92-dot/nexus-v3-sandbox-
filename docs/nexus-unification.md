@@ -122,3 +122,50 @@ Atlas: run unchanged registered R1–R7 through this exact selector with the pre
 The current private diagnostic reconstructed sixteen canonical payloads from nineteen existing Notion pages and matched every original manifest hash: 146 records, 334 dependency references, 21 parents, Mastery v89. Both fresh-process R1–R7 entrypoint diagnostics returned the same held receipt digest. This establishes preservation and fail-closed routing only. It does not reproduce Atlas's native restore, prove possession of the portable ZIP, demonstrate semantic parity or exercise a native historical endpoint.
 
 Targeted synthetic tests cover grant denial/revocation, method absence, stale/conflicting custody, wrong readback, durable provider intent and post-effect process death/recovery, exact current/retired citations, wrong-version/citation substitutions, unknown historical revision, all-field manifest matching, dependency multiplicity, caller injection and fresh-process replay. Native service readers and grant/custody assertions must still be independently verified in Atlas's lane; no production or shared-source mutations are performed by these tests. Reproduction commands and actual counts are retained in the PR/Mission Register receipts.
+
+
+## NX-CP09-CUSTODY-RACE-01: provider dispatch and readback
+
+At reviewed head `49a73f89e82ed10ddc09966133332280d1ed62ad`, a
+supported `Gateway.assign` cannot transfer a target after provider intent commit
+and before invocation: the original gateway reservation remains UNCERTAIN, and
+assignment rejects any UNCERTAIN operation on that target. The deterministic
+post-commit callback test confirms rejection before any effect, followed by one
+effect by the unchanged incumbent. Lost acknowledgments and interruption keep
+this reservation; they never authorize takeover or a second send. No send-race
+reproduction through this supported custody interface was obtained.
+
+The equivalent readback gap **was reproduced**: a verified operation allows a
+legitimate assignment during reader I/O, and the old implementation returned
+stale-custody evidence. `NativeProviderBinding.observe` now linearizes readback
+at a final journal transaction: custody must still match the original epoch,
+the exact operation binding must remain UNCERTAIN or VERIFIED, and the retained
+provider intent must be unchanged. Concurrent exact reconciliation from
+UNCERTAIN to VERIFIED remains valid. Reader I/O holds no journal lock, and no
+provider callback, resend, intent erasure or recovery-state reset is introduced.
+A later transfer does not retroactively invalidate an observation; downstream
+mutations must continue to validate their own custody/reservation atomically.
+
+Reproduce synthetic tests with:
+
+```sh
+PYTHONPATH=src:tests/unit python -m unittest -v test_native_custody_race test_native_restore_bindings
+PYTHONPATH=src python tools/validate.py --output /tmp/nexus-custody-validation.json
+```
+
+The nine new cases include the forced send/readback interleavings, runtime
+completion readback, stale incumbent send, lost acknowledgment/restart replay,
+concurrent exact reconciliation and two explicit local-corruption injections.
+The latter injections are outside supported APIs; they are not demonstrated
+worker privileges. Existing process-death tests remain part of the native-host
+regression suite. Test ports, identities, grants and effects are synthetic.
+
+The journal is a trusted host boundary, not remote provider fencing. There is
+no demonstrated provider-side epoch enforcement or exclusive production
+credential custody. Direct database writers, an alternate journal or unguarded
+provider route invalidate the assignment guarantee; fabricated terminal
+readback is not legitimate reconciliation. Native acceptance remains held
+until Atlas demonstrates actual exclusive custody, terminal attribution and
+provider isolation in its existing disposable scope, and Athena independently
+verifies the exact revision. CP02/CP09, legacy UNCERTAIN operations, graph/vector
+separation, Haiti publication holds and Cortex operation remain unchanged.
