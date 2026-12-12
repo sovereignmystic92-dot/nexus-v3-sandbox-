@@ -1,0 +1,15 @@
+{
+  "approval_reference": "owner:NX-DAEDALUS-ASSIGNMENT-BRIDGE-01:first-real-assignment",
+  "branch": "codex/nx-unification-01-20261211",
+  "epoch": 1,
+  "id": "NX-MF-R003-RECONCILIATION-CONTRACT-01",
+  "invocation": "daedalus-20261212T153452Z-9902b26647214bef98ef84af0815c9de",
+  "path": "assignment-claims/v1/9b25086e46a885d418791e6396844cd280fda03bd8f6550a545512997fee8be4.json",
+  "principal": "github:338385941:sovereignmystic92-dot",
+  "repository": "sovereignmystic92-dot/nexus-v3-sandbox-",
+  "revision": "sha256:ac113fa9e35a5b2ab76c708767c1cc6c8921e1a1afb8fb2280fb267e2395730d",
+  "schema": "nexus.assignment.claim.v1",
+  "scope": "offline-engineering",
+  "section_sha256": "ac113fa9e35a5b2ab76c708767c1cc6c8921e1a1afb8fb2280fb267e2395730d",
+  "worker": "NX-CODEX"
+}

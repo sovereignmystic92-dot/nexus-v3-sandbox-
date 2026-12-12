@@ -2,7 +2,7 @@
 
 ## Source and scope
 
-Recovered `nexus-il-gateway-handoff.zip` exactly: SHA-256 `9402adbbedf818bae51f42e08477bd3bf83dbf851d66e74741e00bcd8002a8cb`. All ZIP entries passed integrity checks; all eleven `SHA256SUMS` entries matched. The package's earlier `gateway.py` transcription is preserved privately but **not** imported or published here. This patch imports the unchanged upstream `nexus_sandbox.mutation_gateway.gateway` from commit `49a73f89e82ed10ddc09966133332280d1ed62ad`, Git blob `4a08229549ad266b80db2136b5cf4ab096f2bbbe`, exact UTF-8 SHA-256 `de73bbfabfc4e86159993bdbf4c4afac7b9c186918f7c31222095ba1c49ca564` (4895 bytes). PR401 and its files are unchanged; this is a separate stacked IL review branch.
+Recovered `nexus-il-gateway-handoff.zip` exactly: SHA-256 `9402adbbedf818bae51f42e08477bd3bf83dbf851d66e74741e00bcd8002a8cb`. All ZIP entries passed integrity checks; all eleven `SHA256SUMS` entries matched. The package's earlier `gateway.py` transcription is preserved privately but **not** imported or published here. This patch imports the unchanged upstream `nexus_sandbox.mutation_gateway.gateway` from commit `49a73f89e82ed10ddc09966133332280d1ed62ad`, Git blob `4a08229549ad266b80db2136b5cf4ab096f2bbbe`, exact UTF-8 SHA-256 `de73bbfabfc4e86159993bdbf4c4afac7b9c186918f7c31222095ba1c49ca564` (4895 bytes). The original IL patch was stacked on that PR401 revision. NX-IL-COMPATIBILITY-01 reconciles this same IL branch with PR401 at78705c99e3843124016a6be168ab71b1975cd35c; the upstream gateway bytes and expected integrity hashes remain unchanged.
 
 The eight recovered lifecycle, learning, revision, synthesis and retrieval modules retain their original advisory/provisional semantics. Imports are namespaced; connections now close explicitly on success, exception and early-return paths. The original legacy lifecycle module is retained only as a negative-control/reference: its rows never authorize the verified consumer and it is not an operational endpoint. No new memory engine, factual confidence promotion, provider deployment, grant, credential or paid dependency is introduced. Existing independent review, publication, CP02/CP09 and enhanced-intelligence restrictions remain in force. Recovering this bounded adapter does not activate wider incremental-learning or Meditate missions.
 
@@ -21,6 +21,7 @@ Provision existing authorized ports only:
 - Authenticated `EvidenceReader` capability `learning_checkpoint_authority`, reading an authoritative `{version,state}` by fixed ledger identity.
 - An existing durable, atomic conditional `compare_exchange(ledger_id, expected_version, new_state)` port. A reported success is independently read back; a lost acknowledgment is reconciled by read without retrying the write. Notion CAS support is **not** assumed.
 - An independently authenticated `learning_checkpoint_readback` reader which establishes exact operation, target, payload digest, ledger identity/head, terminal attribution and provider reference. Different reader labels/shared fixture keys alone are not independent authority.
+- Authenticated `learning_reviewer_authority` reader for current reviewer/grant/scope/revision/action authorization. A retained receipt HMAC is insufficient. Missing, revoked or rebound authority holds; never install a permissive default.
 - Existing gateway/SecureHost custody, target/resource resolver, authenticated executing principal and operation-specific jobs. Route registration and host intents remain explicit. No transcript-specific authority is transferred to learning routes.
 
 Checkpoint state binds ledger identity, declared worker, principal, exact target and custody epoch; generation, current canonical ledger head, pending intent and append-only consumed-operation references. Completed references bind original gateway operation/payload and are checked against the gateway database. Restoring only the ledger or only the gateway therefore holds before advisory selection or further adapter mutation. A missing, changed, malformed, unavailable or pending checkpoint also holds. No automatic bootstrap of an existing ledger, erased intent or missing checkpoint is permitted. Genesis must be separately established from an explicitly verified baseline by the existing authority; fixture initialization is not such production authority.
@@ -56,3 +57,61 @@ PYTHONPATH=src python tools/validate.py
 The audit tool rejects duplicate case IDs, records every case and explicitly checks every tracked SQLite connection closes; no warning suppression is installed. The new tests include ledger/gateway rollback, missing authority, conditional conflict/lost acknowledgment, pre/post-commit interruption, independent readback failure, exact/changed replay, competing callers, wrong principal, trusted graph-pin checks, the recovered revision flow, and fresh-process pending-effect recovery. Evidence is disposable synthetic/local only. Native service authorization, real conditional checkpoint custody and independent reviewer identity remain unverified; no live adapter is deployed or production acceptance claimed.
 
 Athena: independently verify the original ZIP/manifest, pinned gateway blob, original-case mapping, source changes, checkpoint failure boundaries and exact candidate/test receipts. Then reconcile against current PR401 without merging it or this patch. Atlas may exercise the adapter only in the already authorized disposable lane once exact host/checkpoint authority is established. Preserve all uncertain journals and existing source records. No production rollout, paid services, acceptance bypass or automatic merge follows from these tests.
+
+
+## NX-IL-COMPATIBILITY-01
+
+Owner-mediated delivery; no autonomous-handoff credit. Exact starting heads:
+PR401 `78705c99e3843124016a6be168ab71b1975cd35c`, PR402
+`4956fb07140ab77bccf584744e4f5e69797578b8`. Reconciliation preserves both
+histories on the existing PR402 branch; no PR401 or active Forge journal writes.
+The original17 case methods/assertions and22 checkpoint cases remain intact.
+
+Baseline reproduction: the low-level CheckpointGuard.observe returned evidence
+when custody transferred during its callback. The operational LearningAdapter
+already rejected this at its final validate; it did not return stale advisory
+success. Observe now independently checks exact custody/operation binding after
+reader and reviewer I/O, accepting only the original UNCERTAIN/VERIFIED operation.
+No journal lock is held across reader I/O or provider callback.
+
+A second baseline allowed advisory selection after reviewer revocation because
+the original HMAC stayed valid. Lifecycle apply, final effect observation and
+advisory reads now require a current authenticated reviewer receipt bound to
+ledger/caller/epoch, full receipt digest, operation, revision, action, reviewer,
+grant and scope. The effective reviewer must match the retained receipt and
+remain distinct from the writer. Checks occur before pending intent, after
+conditional authority advancement/before local commit, during recovery and
+before returning advisory output. Revocation during pending advancement rolls
+back the local effect but preserves the external intent as held; revocation
+after commit preserves the effect and requires read-only reconciliation after
+authority is restored. No intent reset or second effect is permitted.
+
+`nexus_synthesis.prepare_reconciliation_handoff` calls the existing R003
+preparation against current authenticated evidence/lineage roles for the bound
+learning caller; it never trusts a serialized consolidation result by checksum
+alone. Checkpoint validation brackets preparation. Its provisional packet keeps
+both contradictory citations, historical/unknown revisions and authorized-only
+family metadata with explicit review-required/no-approval status. Any approval
+still requires the existing registered operation, host intent, exact payload,
+reviewer authority and gateway/checkpoint path. No new writer or authority.
+
+```sh
+PYTHONPATH=src:tests/unit python -m unittest -v test_il_compatibility test_il_acceptance test_il_gateway_adapter test_il_checkpoints
+PYTHONPATH=src:tests/unit python -X dev -W error::ResourceWarning tools/check_il_regressions.py test_il_acceptance test_il_gateway_adapter test_il_checkpoints test_il_compatibility
+PYTHONPATH=src python tools/validate.py --output /tmp/il-compatibility.json
+```
+
+Acceptance disposition is evidence-scoped: IL-01/IL-02 have offline compatibility
+and custody checks; IL-03 remains BLOCKED for a genuinely independent authority
+outside BOTH rollback domains. Same-host separate-file CAS fixtures do not prove
+that property. IL-04 has bounded revocation/rebinding tests, but independent
+reviewer identity and atomic reviewer-generation enforcement at a real authority
+remain unverified. Repeated read checks are NOT a distributed revocation fence.
+IL-05 preserves conflicts and exact old provisional revision bytes in disposable
+tests; complete native historical correction/current selection remains pending.
+IL-06 filters restricted evidence/families through the R003 handoff; graph-wide
+per-record native grants and downstream deployment remain unverified. IL-07
+exercises provisional consolidation packet -> existing registered lifecycle ->
+exact replay with one effect and rejects changed payloads; no native learning or
+publication acceptance follows. Athena independently verifies the exact final
+head. Keep CP02/CP09 and all production/publication/Meditate holds open.

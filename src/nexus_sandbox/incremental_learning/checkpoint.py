@@ -42,7 +42,7 @@ class CheckpointAuthority:
         return actual
 
 class CheckpointGuard:
-    def __init__(self,*,path,gateway,binding,authority,observe,source_pins=None):
+    def __init__(self,*,path,gateway,binding,authority,observe,source_pins=None,reviewer_authority=None):
         if (type(authority) is not CheckpointAuthority or set(binding)!={'ledger_id','target','worker','principal','epoch'}
                 or any(type(binding[k]) is not str or not binding[k] for k in ('ledger_id','target','worker','principal'))
                 or type(binding['epoch']) is not int or binding['epoch']<1):raise CheckpointHeld('Exact host checkpoint binding required')
@@ -50,7 +50,33 @@ class CheckpointGuard:
         if observe.principal==binding['principal']:raise CheckpointHeld('Independent checkpoint reader required')
         self.path=str(Path(path).resolve());self.gateway=gateway
         self.binding=json.loads(json.dumps(binding));self.authority,self.reader=authority,observe
+        self.reviewer_authority=reviewer_authority
         self.source_pins={str(Path(p).resolve()):h for p,h in (source_pins or {}).items()}
+    def review(self,receipt):
+        # A retained HMAC/grant label is not current reviewer authorization.
+        require_reader(self.reviewer_authority,'learning_reviewer_authority')
+        request=dict(binding=self.binding,receipt_sha256=digest(receipt),reviewer=receipt['reviewer'],
+                     grant=receipt['grant'],scope=receipt['scope'],revision=receipt['revision'],
+                     operation=receipt['event'],action=receipt['action'])
+        try:grant=self.reviewer_authority(request)
+        except Exception:raise CheckpointHeld('Current reviewer authority unavailable') from None
+        if (type(grant) is not dict or grant.get('binding')!=request or grant.get('allowed') is not True
+                or grant.get('effective_reviewer')!=receipt['reviewer']
+                or grant.get('grant_ref')!=receipt['grant'] or not grant.get('grant_ref')
+                or self.reviewer_authority.principal==self.binding['principal']
+                or grant.get('effective_reviewer')==self.binding['principal']):
+            raise CheckpointHeld('Reviewer authority revoked or rebound')
+        return grant
+    def _effect_review(self,bound):
+        with closing(sqlite3.connect(Path(self.path).as_uri()+'?mode=ro',uri=True)) as db:
+            row=None
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='verified_lifecycle'").fetchone():
+                row=db.execute('SELECT receipt,mac FROM verified_lifecycle WHERE event=?',(bound.op,)).fetchone()
+        if row is not None:
+            receipt=json.loads(row[0])
+            if digest(dict(receipt=receipt,mac=row[1]))!=bound.payload_sha256:
+                raise CheckpointHeld('Lifecycle effect payload changed')
+            self.review(receipt)
     def head(self):
         with closing(sqlite3.connect(Path(self.path).as_uri()+'?mode=ro',uri=True)) as db:
             db.execute('BEGIN');return snapshot(db)
@@ -107,6 +133,7 @@ class CheckpointGuard:
             row=db.execute('SELECT target,binding,state FROM ops WHERE id=?',(bound.op,)).fetchone()
         if row!=(self.binding['target'],bound.gateway_binding,'UNCERTAIN'):raise CheckpointHeld('Original gateway reservation required')
     def observe(self,bound,head):
+        self._effect_review(bound)
         try:e=self.reader(bound.op,self.binding['target'])
         except Exception:raise CheckpointHeld('Independent effect readback unavailable') from None
         if (type(e) is not dict or e.get('operation')!=bound.op or e.get('target')!=self.binding['target']
@@ -114,6 +141,16 @@ class CheckpointGuard:
                 or e.get('ledger_head')!=head or e.get('terminal') is not True or e.get('attributed') is not True
                 or type(e.get('provider_ref')) is not str or not e['provider_ref']):
             raise CheckpointHeld('Independent effect readback mismatch')
+        self._effect_review(bound)
+        # Linearize attribution after external I/O, like current native bindings.
+        with transaction(self.gateway.path) as db:
+            db.execute('BEGIN IMMEDIATE')
+            custody=db.execute('SELECT worker,account,epoch FROM custody WHERE target=?',(self.binding['target'],)).fetchone()
+            row=db.execute('SELECT target,binding,state FROM ops WHERE id=?',(bound.op,)).fetchone()
+            if (custody!=(self.binding['worker'],self.binding['principal'],self.binding['epoch'])
+                    or row is None or row[:2]!=(self.binding['target'],bound.gateway_binding)
+                    or row[2] not in ('UNCERTAIN','VERIFIED')):
+                raise CheckpointHeld('Custody/operation changed during effect readback')
         return e
     def _finish(self,value,pending):
         e=self.observe(BoundCheckpoint(self,pending['op'],pending['payload_sha256'],pending['gateway_binding']),pending['after'])
@@ -128,8 +165,9 @@ class CheckpointGuard:
         self._reservation(bound)
         if self.head()!=pending['after']:raise CheckpointHeld('Uncommitted/rolled-back checkpoint requires reviewed recovery')
         return self._finish(value,pending)  # Read/conditional receipt only, never reapply mutation.
-    def apply(self,bound,fn,fault=None):
+    def apply(self,bound,fn,fault=None,reviewer_receipt=None):
         if type(bound) is not BoundCheckpoint or bound.guard is not self:raise CheckpointHeld('Host-bound operation required')
+        if reviewer_receipt is not None:self.review(reviewer_receipt)
         value=self.validate(active=bound.op,unsettled=True);self._reservation(bound)
         if any(c['op']==bound.op for c in value['state']['completed']):raise CheckpointHeld('Consumed checkpoint operation')
         with transaction(self.path) as db:
@@ -141,9 +179,11 @@ class CheckpointGuard:
             pending=dict(op=bound.op,payload_sha256=bound.payload_sha256,gateway_binding=bound.gateway_binding,
                          before=value['state']['head'],after=after)
             value=self.authority.cas(self.binding['ledger_id'],value,dict(value['state'],pending=pending))
+            if reviewer_receipt is not None:self.review(reviewer_receipt)
             if fault is not None:fault('before_commit')
             db.commit()
         if fault is not None:fault('after_commit')
+        if reviewer_receipt is not None:self.review(reviewer_receipt)
         self._finish(value,pending);self.validate(unsettled=True)
         return result
 
@@ -153,9 +193,9 @@ class BoundCheckpoint:
     op: str
     payload_sha256: str
     gateway_binding: str
-    def apply(self,path,fn,fault=None):
+    def apply(self,path,fn,fault=None,reviewer_receipt=None):
         if str(Path(path).resolve())!=self.guard.path:raise CheckpointHeld('Wrong mutation ledger')
-        return self.guard.apply(self,fn,fault)
+        return self.guard.apply(self,fn,fault,reviewer_receipt)
 
 def required(checkpoint,path):
     if type(checkpoint) is not CheckpointGuard:raise CheckpointHeld('Mandatory independent checkpoint required')

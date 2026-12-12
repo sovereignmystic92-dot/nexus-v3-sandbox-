@@ -199,4 +199,17 @@ class NativeProviderBinding:
                 or evidence.get('terminal') is not True or evidence.get('attributed') is not True
                 or type(evidence.get('provider_ref')) is not str or not evidence['provider_ref']):
             raise PermissionError('Independent native effect attribution unavailable')
+        # Reader I/O runs without a journal lock. Linearize attribution only
+        # after it returns: VERIFIED operations may legitimately change custody.
+        # UNCERTAIN -> VERIFIED with the same binding is safe concurrent recovery.
+        with transaction(self.path) as db:
+            db.execute('BEGIN IMMEDIATE')
+            custody=db.execute('SELECT worker,account,epoch FROM custody WHERE target=?',(target,)).fetchone()
+            reserved=db.execute('SELECT target,binding,state FROM ops WHERE id=?',(operation,)).fetchone()
+            retained=db.execute('SELECT context,authorization FROM native_provider_intents WHERE operation=?',(operation,)).fetchone()
+            binding=digest([target,context['worker'],context['principal'],context['epoch'],context['route'],context['payload_sha256']])
+            if (custody!=(context['worker'],context['principal'],context['epoch'])
+                    or reserved is None or reserved[:2]!=(target,binding)
+                    or reserved[2] not in ('UNCERTAIN','VERIFIED') or retained!=row):
+                raise PermissionError('Native custody or operation changed during readback')
         return {k:evidence[k] for k in ('operation','target','digest','terminal','attributed','provider_ref','authorization')}

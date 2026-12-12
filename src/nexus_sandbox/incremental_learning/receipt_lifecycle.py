@@ -26,7 +26,7 @@ def transition(path,receipt,mac,key,expected, fault=False, *, checkpoint=None):
         if not ((a=='approve' and prior is None) or (a=='suspend' and prior==('approve',))): raise ValueError('transition denied')
         db.execute('INSERT INTO verified_lifecycle VALUES(?,?,?,?,?)',(e,r,a,raw,mac))
         if fault: raise RuntimeError('injected precommit failure')
-    return checkpoint.apply(path,apply)
+    return checkpoint.apply(path,apply,reviewer_receipt=receipt)
 def state(path,r,key,*,checkpoint=None):
     from .checkpoint import required
     try:required(checkpoint,path)
@@ -38,4 +38,6 @@ def state(path,r,key,*,checkpoint=None):
         if not row: return 'provisional'
         a,raw,mac=row; receipt=json.loads(raw)
         if receipt['revision']!=r or receipt['action']!=a or not hmac.compare_digest(sign(receipt,key),mac): return 'held'
+        try:checkpoint.review(receipt)
+        except PermissionError:return 'held'
         return a

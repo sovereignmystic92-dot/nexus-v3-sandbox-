@@ -20,6 +20,9 @@ def select(path, revision, scope, key, *, checkpoint=None):
                 r=json.loads(raw)
                 if set(r)!=set('event revision action reviewer grant evidence scope evaluation'.split()) or not all(type(v) is str and v for v in r.values()): return 'held'
                 if (r['event'],r['revision'],r['action'],r['scope'])!=(event,revision,action,scope) or not hmac.compare_digest(sign(r,key),mac): return 'held'
+                checkpoint.review(r)
                 actions.append(action)
+            checkpoint.validate(path,db=db)
+            if actions==['approve']:checkpoint.review(r)
             return 'advisory_candidate' if actions==['approve'] else 'held'
     except (sqlite3.Error,ValueError,TypeError,KeyError,PermissionError): return 'held'

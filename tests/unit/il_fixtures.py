@@ -32,7 +32,8 @@ def setup_guard(f,gateway=None,target="learning:ledger",authority_name="authorit
  binding=dict(ledger_id='synthetic-ledger',target=f.target,worker='w',principal='p',epoch=1)
  with closing(sqlite3.connect(f.p)) as db:head=snapshot(db)
  f.authority=FixtureAuthority(f.p.parent/authority_name,binding,head)
- f.bad_readback=False;f.payloads={}
+ f.bad_readback=False;f.payloads={};f.review_allowed=True
+ def review(q):return dict(binding=q,allowed=f.review_allowed,effective_reviewer=q['reviewer'],grant_ref=q['grant'])
  def observe(op,target):
   with closing(sqlite3.connect(f.p)) as db:
    try:row=db.execute('SELECT receipt,mac FROM verified_lifecycle WHERE event=?',(op,)).fetchone()
@@ -42,7 +43,7 @@ def setup_guard(f,gateway=None,target="learning:ledger",authority_name="authorit
   return dict(operation=op,target=target,digest=digest(payload),terminal=ok,attributed=ok,provider_ref='fixture:'+op,ledger_id=binding['ledger_id'],ledger_head=head)
  f.guard=CheckpointGuard(path=f.p,gateway=f.g,binding=binding,
   authority=CheckpointAuthority(reader(f.authority.read,'learning_checkpoint_authority'),f.authority.cas),
-  observe=reader(observe,'learning_checkpoint_readback'))
+  observe=reader(observe,'learning_checkpoint_readback'),reviewer_authority=reader(review,'learning_reviewer_authority'))
  return f.guard
 
 def guarded_put(f,receipt,mac,fault=False,crash=None):
