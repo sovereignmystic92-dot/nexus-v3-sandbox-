@@ -15,7 +15,7 @@ class Adapter(unittest.TestCase):
  def provider(self,p): transition(self.f.p,p['receipt'],p['mac'],self.f.key,self.f.a,checkpoint=self.f.guard.bind('a',p))
  def dispatch(self,**kw): return self.g.dispatch(**(dict(self.args,payload=self.payload,provider=self.provider)|kw))
  def observe(self,op,target):
-  self.f.guard.validate()
+  self.f.guard.validate(unsettled=True)
   with closing(sqlite3.connect(self.f.p)) as db, db: row=db.execute('SELECT receipt,mac FROM verified_lifecycle WHERE event=?',(op,)).fetchone()
   ok=row==(canonical(self.f.a),self.payload['mac'])
   return dict(operation=op,target=target,digest=digest(self.payload),terminal=ok,attributed=ok,provider_ref='fixture:'+op)
