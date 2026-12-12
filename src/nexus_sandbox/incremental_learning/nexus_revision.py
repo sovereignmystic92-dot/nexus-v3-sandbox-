@@ -9,7 +9,7 @@ def append(graph, ledger, start, analysis, evidence, expected_parent=None,*,chec
     if Path(graph).resolve()==Path(ledger).resolve(): raise ValueError('separate ledger required')
     from .checkpoint import BoundCheckpoint,CheckpointHeld
     if type(checkpoint) is not BoundCheckpoint:raise CheckpointHeld("Mandatory bound checkpoint required")
-    source=synthesis(graph,start,checkpoint=checkpoint.guard)
+    source=synthesis(graph,start,checkpoint=checkpoint)
     payload={'subject':start,'analysis':analysis,'evidence_references':evidence,'source':source,'status':'provisional','parent':expected_parent}
     if checkpoint!=checkpoint.guard.bind(checkpoint.op,dict(revision_payload=payload),'learning.revision'):
         raise CheckpointHeld('Revision/source payload substitution denied')
