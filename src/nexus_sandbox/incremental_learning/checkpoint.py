@@ -54,7 +54,7 @@ class CheckpointGuard:
     def head(self):
         with closing(sqlite3.connect(Path(self.path).as_uri()+'?mode=ro',uri=True)) as db:
             db.execute('BEGIN');return snapshot(db)
-    def _authority(self):
+    def _authority(self,active=None,unsettled=False):
         value=self.authority.read(self.binding['ledger_id']);s=value['state']
         if (type(s) is not dict or set(s)!={'binding','head','generation','pending','completed'}
                 or s['binding']!=self.binding or type(s['generation']) is not int or s['generation']<0
@@ -83,15 +83,19 @@ class CheckpointGuard:
                 seen.add(c['op']);r=db.execute('SELECT target,binding,state FROM ops WHERE id=?',(c['op'],)).fetchone()
                 if r is None or r[:2]!=(self.binding['target'],c['gateway_binding']) or r[2] not in ('UNCERTAIN','VERIFIED'):
                     raise CheckpointHeld('Gateway rollback or operation mismatch')
+                if r[2]=='UNCERTAIN' and not unsettled:raise CheckpointHeld('Gateway completion not independently reconciled')
+            allowed=seen|({active} if active is not None else set())|({pending['op']} if pending is not None else set())
+            unknown=db.execute("SELECT id FROM ops WHERE target=? AND state='UNCERTAIN'",(self.binding['target'],)).fetchall()
+            if any(r[0] not in allowed for r in unknown):raise CheckpointHeld('Uncheckpointed uncertain operation requires review')
         return value
-    def validate(self,path=None,db=None):
+    def validate(self,path=None,db=None,*,active=None,unsettled=False):
         if path is not None and str(Path(path).resolve())!=self.path:raise CheckpointHeld('Wrong checkpoint ledger')
-        value=self._authority();s=value['state']
+        value=self._authority(active=active,unsettled=unsettled);s=value['state']
         if s['pending'] is not None:raise CheckpointHeld('Interrupted checkpoint requires reconciliation')
         if s['head']!=(snapshot(db) if db is not None else self.head()):raise CheckpointHeld('Ledger rollback/tamper detected')
         return value
-    def validate_source(self,path,db):
-        self.validate()
+    def validate_source(self,path,db,active=None):
+        self.validate(active=active,unsettled=active is not None)
         pin=self.source_pins.get(str(Path(path).resolve()))
         if pin is None or snapshot(db,('metadata','nodes','claim_confidence','edges','edge_types'))!=pin:
             raise CheckpointHeld('Mandatory source checkpoint missing/changed')
@@ -118,15 +122,15 @@ class CheckpointGuard:
                 gateway_binding=pending['gateway_binding'],head=pending['after'],provider_ref=e['provider_ref'])])
         return self.authority.cas(self.binding['ledger_id'],value,new)
     def recover(self):
-        value=self._authority();pending=value['state']['pending']
-        if pending is None:return self.validate()
+        value=self._authority(unsettled=True);pending=value['state']['pending']
+        if pending is None:return self.validate(unsettled=True)
         bound=BoundCheckpoint(self,pending['op'],pending['payload_sha256'],pending['gateway_binding'])
         self._reservation(bound)
         if self.head()!=pending['after']:raise CheckpointHeld('Uncommitted/rolled-back checkpoint requires reviewed recovery')
         return self._finish(value,pending)  # Read/conditional receipt only, never reapply mutation.
     def apply(self,bound,fn,fault=None):
         if type(bound) is not BoundCheckpoint or bound.guard is not self:raise CheckpointHeld('Host-bound operation required')
-        value=self.validate();self._reservation(bound)
+        value=self.validate(active=bound.op,unsettled=True);self._reservation(bound)
         if any(c['op']==bound.op for c in value['state']['completed']):raise CheckpointHeld('Consumed checkpoint operation')
         with transaction(self.path) as db:
             db.execute('PRAGMA foreign_keys=ON')
@@ -140,7 +144,7 @@ class CheckpointGuard:
             if fault is not None:fault('before_commit')
             db.commit()
         if fault is not None:fault('after_commit')
-        self._finish(value,pending);self.validate()
+        self._finish(value,pending);self.validate(unsettled=True)
         return result
 
 @dataclass(frozen=True)
@@ -156,3 +160,11 @@ class BoundCheckpoint:
 def required(checkpoint,path):
     if type(checkpoint) is not CheckpointGuard:raise CheckpointHeld('Mandatory independent checkpoint required')
     return checkpoint.validate(path)
+
+
+def required_source(checkpoint,path,db):
+    if type(checkpoint) is BoundCheckpoint:
+        checkpoint.guard._reservation(checkpoint)
+        checkpoint.guard.validate_source(path,db,active=checkpoint.op)
+    elif type(checkpoint) is CheckpointGuard:checkpoint.validate_source(path,db)
+    else:raise CheckpointHeld('Mandatory source checkpoint required')
