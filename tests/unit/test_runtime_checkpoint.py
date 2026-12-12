@@ -207,8 +207,10 @@ print(json.dumps(x.a.execute('one')))
   with closing(sqlite3.connect(self.public_path)) as db,db:db.execute('UPDATE head SET revision=?,head=?',(old['revision'],json.dumps(old['head'])))
   with self.assertRaises(PermissionError):a.read('PRIVATE-LEDGER')
  def test_new_operation_cannot_reuse_retained_salt(self):
-  self.a.execute('one');j=dict(expected=self.public('a'*64),state={'new':'PRIVATE'},salt=self.job['salt'])
-  with self.assertRaises(PermissionError):self.make(jobs={'two':j}).execute('two')
+  self.job['salt']='ab'*32;self.a=self.make();self.a.execute('one')
+  for salt in (self.job['salt'],self.job['salt'].upper(),'ab '*32):
+   j=dict(expected=self.public('a'*64),state={'new':'PRIVATE'},salt=salt)
+   with self.assertRaises(PermissionError):self.make(jobs={'two':j}).execute('two')
   self.assertEqual(self.private_calls,1)
  def test_existing_il_authority_read_cas_contract(self):
   from nexus_sandbox.incremental_learning.checkpoint import CheckpointAuthority

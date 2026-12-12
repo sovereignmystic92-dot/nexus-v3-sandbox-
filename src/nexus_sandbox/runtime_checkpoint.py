@@ -174,6 +174,8 @@ class RuntimeCheckpointAuthority:
         if ((None if m['previous'] is None else manifest_hash(m['previous']))!=head['previous']
                 or (0 if m['previous'] is None else m['previous']['sequence'])!=head['sequence']-1):
             raise RuntimeHeld('Private predecessor/sequence changed')
+        if type(record['salt']) is not str or re.fullmatch('[0-9a-f]{64}',record['salt']) is None:
+            raise RuntimeHeld('Canonical retained private salt required')
         try:salt=bytes.fromhex(record['salt'])
         except (TypeError,ValueError):raise RuntimeHeld('Private salt unavailable') from None
         if commitment(m,salt)!=head['commitment']:raise RuntimeHeld('Private commitment mismatch')
@@ -218,6 +220,8 @@ class RuntimeCheckpointAuthority:
         m=dict(schema=SCHEMA,binding=self.binding,provider=self.private.binding,assessment=self.private.assessment,operation=op,
                sequence=1 if expected['head'] is None else expected['head']['sequence']+1,
                previous=expected['head'],state=job['state'])
+        if type(job['salt']) is not str or re.fullmatch('[0-9a-f]{64}',job['salt']) is None:
+            raise RuntimeHeld('Canonical retained private salt required')
         try:c=commitment(m,bytes.fromhex(job['salt']))
         except (TypeError,ValueError):raise RuntimeHeld('Retained private salt required') from None
         record=dict(manifest=m,salt=job['salt'],commitment=c)
