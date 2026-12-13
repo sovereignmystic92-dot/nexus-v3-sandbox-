@@ -22,7 +22,11 @@ def select(path, revision, scope, key, *, checkpoint=None):
                 if (r['event'],r['revision'],r['action'],r['scope'])!=(event,revision,action,scope) or not hmac.compare_digest(sign(r,key),mac): return 'held'
                 checkpoint.review(r)
                 actions.append(action)
+            evidence=checkpoint.evidence(r) if actions==['approve'] else None
             checkpoint.validate(path,db=db)
-            if actions==['approve']:checkpoint.review(r)
+            if actions==['approve']:
+                checkpoint.review(r)
+                if checkpoint.evidence(r)!=evidence:return 'held'
+                checkpoint.review(r)
             return 'advisory_candidate' if actions==['approve'] else 'held'
     except (sqlite3.Error,ValueError,TypeError,KeyError,PermissionError): return 'held'

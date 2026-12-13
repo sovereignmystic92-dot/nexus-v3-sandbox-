@@ -115,3 +115,56 @@ exercises provisional consolidation packet -> existing registered lifecycle ->
 exact replay with one effect and rejects changed payloads; no native learning or
 publication acceptance follows. Athena independently verifies the exact final
 head. Keep CP02/CP09 and all production/publication/Meditate holds open.
+
+## Retained advisory evidence withdrawal (December 13 continuation)
+
+The scheduled register follow-up reproduced a distinct gap: current reviewer
+approval did not imply current access to the underlying evidence. On the PR402
+baseline, ten negative controls returned `advisory_candidate` after withdrawal,
+with missing/mismatched evidence authority, or across read/custody changes.
+Fresh reconciliation filtering alone did not revoke the older retained lesson.
+
+`CheckpointGuard` now also accepts a host-only `evidence_authority` provisioned
+as an authenticated `EvidenceReader` with capability `learning_evidence_authority`.
+There is no permissive runtime default. The exact request binds existing ledger,
+target, worker, principal and epoch, the signed receipt digest, revision, scope
+and retained evidence reference. The trusted authority must independently resolve
+the exact revision and its entire transitive source/dependency closure, including
+current access to historical citations. It returns the identical request as
+`binding`, boolean `allowed`, boolean `complete`, a nonempty effective `grant_ref`
+and canonical SHA-256 `evidence_closure_sha256` covering exact source identities,
+revisions and dependency bindings. Denied or incomplete closure, unknown binding,
+unavailable reader or reader identity equal to the writer holds. This is a port
+contract, not a new authority issuer or an installed native implementation.
+
+`verified_consumer.select` checks this authority before and after its final
+checkpoint read, requires the same complete grant/closure, and rechecks reviewer
+authorization. Evidence I/O is followed by a local custody check. No source,
+revision, historical receipt or external checkpoint is rewritten. An unaffected
+lesson remains eligible; renewed legitimate access reuses the single retained
+lifecycle effect. Retained HMACs and prior `advisory_candidate` strings are not
+capabilities: every later use must call this guarded selection again. There is
+no downstream action/publication endpoint in this module; historical `state()`
+remains diagnostic, not use authorization. Host bindings must remain inaccessible
+to untrusted workers under the existing configured boundary.
+
+Seventeen new cases cover withdrawal with reviewer approval unchanged, selection
+then later use, new-guard and fresh-process reads against persisted denied policy,
+a separate unaffected lesson, missing/plain/wrong-bound/incomplete authority,
+withdrawal during final checkpoint read, custody transfer during evidence I/O,
+unavailable provider, changing closure, same principal, malformed grant/digest,
+unchanged history/checkpoint and single-effect reinstatement. Existing54 IL cases
+are preserved. All fixture policy readers and keys are explicitly synthetic.
+
+```sh
+PYTHONPATH=src:tests/unit python -m unittest -v test_il_withdrawal test_il_acceptance test_il_gateway_adapter test_il_checkpoints test_il_compatibility
+PYTHONPATH=src:tests/unit python3.13 -X dev -W error::ResourceWarning tools/check_il_regressions.py test_il_withdrawal test_il_acceptance test_il_gateway_adapter test_il_checkpoints test_il_compatibility
+PYTHONPATH=src python tools/validate.py --output /tmp/il-withdrawal.json
+```
+
+Repeated authorization reads are not an atomic distributed revocation fence.
+No real closure authority, native enforcement, independent principal/key custody,
+source-denial propagation through arbitrary downstream callers, or acceptance is
+established. Native integration must supply the existing authorized exact-history
+and per-record grant readers and enforce policy generation at actual use. Atlas's
+privacy/authority hold, independent Athena acceptance and CP02/CP09 remain open.

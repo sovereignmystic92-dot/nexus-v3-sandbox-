@@ -42,7 +42,7 @@ class CheckpointAuthority:
         return actual
 
 class CheckpointGuard:
-    def __init__(self,*,path,gateway,binding,authority,observe,source_pins=None,reviewer_authority=None):
+    def __init__(self,*,path,gateway,binding,authority,observe,source_pins=None,reviewer_authority=None,evidence_authority=None):
         if (type(authority) is not CheckpointAuthority or set(binding)!={'ledger_id','target','worker','principal','epoch'}
                 or any(type(binding[k]) is not str or not binding[k] for k in ('ledger_id','target','worker','principal'))
                 or type(binding['epoch']) is not int or binding['epoch']<1):raise CheckpointHeld('Exact host checkpoint binding required')
@@ -51,7 +51,31 @@ class CheckpointGuard:
         self.path=str(Path(path).resolve());self.gateway=gateway
         self.binding=json.loads(json.dumps(binding));self.authority,self.reader=authority,observe
         self.reviewer_authority=reviewer_authority
+        self.evidence_authority=evidence_authority
         self.source_pins={str(Path(p).resolve()):h for p,h in (source_pins or {}).items()}
+    def evidence(self,receipt):
+        """Host resolves current access to the exact revision's whole evidence closure.
+
+        No approval HMAC, retained selection string or source flag grants access.
+        Provision only an existing authenticated authority; no default is supplied.
+        """
+        require_reader(self.evidence_authority,'learning_evidence_authority')
+        request=dict(binding=self.binding,receipt_sha256=digest(receipt),
+                     revision=receipt['revision'],scope=receipt['scope'],evidence=receipt['evidence'])
+        try:grant=self.evidence_authority(request)
+        except Exception:raise CheckpointHeld('Current evidence authority unavailable') from None
+        if (type(grant) is not dict or grant.get('binding')!=request or grant.get('allowed') is not True
+                or grant.get('complete') is not True or type(grant.get('grant_ref')) is not str
+                or not grant['grant_ref'].strip() or type(grant.get('evidence_closure_sha256')) is not str
+                or re.fullmatch('[0-9a-f]{64}',grant['evidence_closure_sha256']) is None
+                or self.evidence_authority.principal==self.binding['principal']):
+            raise CheckpointHeld('Evidence unavailable, restricted or incompletely bound')
+        # Fence local custody after authenticated policy I/O; not remote policy CAS.
+        with transaction(self.gateway.path) as db:
+            custody=db.execute('SELECT worker,account,epoch FROM custody WHERE target=?',(self.binding['target'],)).fetchone()
+            if custody!=(self.binding['worker'],self.binding['principal'],self.binding['epoch']):
+                raise CheckpointHeld('Custody changed during evidence authorization')
+        return grant
     def review(self,receipt):
         # A retained HMAC/grant label is not current reviewer authorization.
         require_reader(self.reviewer_authority,'learning_reviewer_authority')
